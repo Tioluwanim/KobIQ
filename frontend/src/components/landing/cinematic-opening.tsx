@@ -94,3 +94,113 @@ export function CinematicOpening() {
             >
               Make better money moves
               <span className="block text-[#83e2d1]">through campus life.</span>
+            </h1>
+
+            <p
+              data-gsap-reveal
+              className="mt-6 max-w-xl text-base leading-relaxed text-slate-300 sm:text-lg"
+            >
+              Plan semester allowances, track daily campus spending, and stay ahead of bills
+              without spreadsheets or guesswork.
+            </p>
+
+            <div data-gsap-reveal className="mt-9 flex flex-wrap items-center gap-4">
+              <Link
+                href="/get-started"
+                className="inline-flex items-center gap-2 rounded-full bg-[#83e2d1] px-6 py-3.5 text-sm font-bold text-[#0b1726] transition hover:bg-[#a8eee2]"
+              >
+                Get started free
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </Link>
+
+              <a
+                href="#how-it-works"
+                className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-5 py-3.5 text-sm font-semibold text-white transition hover:border-white/30 hover:bg-white/10"
+              >
+                See how it works
+                <ArrowDown className="size-4 text-[#83e2d1]" aria-hidden="true" />
+              </a>
+            </div>
+
+            <div
+              data-gsap-reveal
+              className="mt-10 flex flex-wrap items-center gap-6 border-t border-white/10 pt-6 text-xs text-slate-400"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Wallet className="size-4 text-[#83e2d1]" aria-hidden="true" />
+                Semester &amp; weekly pacing
+              </span>
+              <span className="inline-flex items-center gap-2">
+                <CalendarClock className="size-4 text-[#83e2d1]" aria-hidden="true" />
+                Upcoming bill alerts
+              </span>
+              <span className="inline-flex items-center gap-2">
+                <Sparkles className="size-4 text-[#83e2d1]" aria-hidden="true" />
+                Illustrative sample preview
+              </span>
+            </div>
+          </div>
+
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.65, ease: "easeOut" }}
+            className="w-full"
+          >
+            <div className="rounded-3xl border border-white/10 bg-slate-900/80 p-6 shadow-2xl backdrop-blur sm:p-7">
+              <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-4">
+                <div className="flex items-center gap-2.5">
+                  <Image
+                    src={logoWordmark}
+                    alt="KobIQ"
+                    width={96}
+                    height={28}
+                    className="h-6 w-auto object-contain"
+                  />
+                  <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-slate-300">
+                    Sample view
+                  </span>
+                </div>
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#83e2d1]">
+                  <TrendingUp className="size-3.5" aria-hidden="true" />
+                  On track · Semester wk 6
+                </span>
+              </div>
+
+              <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
+                  <div className="flex items-center justify-between text-xs text-slate-400">
+                    <span>Safe weekly allowance</span>
+                    <Zap className="size-4 text-[#83e2d1]" aria-hidden="true" />
+                  </div>
+                  <p className="mt-2 text-2xl font-bold tracking-tight text-white">$145.00</p>
+                  <p className="mt-1 text-xs text-slate-400">Illustrative pacing for dining &amp; transit</p>
+                </div>
+
+                <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
+                  <div className="flex items-center justify-between text-xs text-slate-400">
+                    <span>Next scheduled expense</span>
+                    <Receipt className="size-4 text-[#83e2d1]" aria-hidden="true" />
+                  </div>
+                  <p className="mt-2 text-2xl font-bold tracking-tight text-white">$64.00</p>
+                  <p className="mt-1 text-xs text-slate-400">Lab manual &amp; print credit (sample)</p>
+                </div>
+              </div>
+
+              <div className="mt-4 rounded-2xl border border-[#83e2d1]/20 bg-[#153e3d]/40 p-4 text-xs text-slate-200">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[#a8eee2]">Sample runway check</span>
+                  <span>8 weeks left in term</span>
+                </div>
+                <p className="mt-1.5 text-slate-300">
+                  Values shown above are illustrative placeholders to demonstrate how KobIQ frames
+                  student cash flow.
+                </p>
+              </div>
+            </div>
+          </motion.div>
+        </div>
+      </section>
+    </MotionConfig>
+  );
+}
