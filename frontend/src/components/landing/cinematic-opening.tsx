@@ -23,8 +23,8 @@ import iconMark from "../../app/icon.png";
 import logoWordmark from "../../../public/brand/logo.png";
 
 /**
- * The landing-page hero. The figures in the preview are sample values and are
- * deliberately labelled as illustrative; they are not fetched from an account.
+ * Landing-page hero. Preview figures are illustrative and are not fetched
+ * from a user's account.
  */
 export function CinematicOpening() {
   const sectionRef = useRef<HTMLElement>(null);
@@ -68,7 +68,6 @@ export function CinematicOpening() {
         aria-labelledby="kobiq-hero-title"
         className="relative isolate overflow-hidden bg-[#10172a] px-5 pb-20 pt-32 text-white sm:px-8 sm:pb-24 sm:pt-36 lg:min-h-[760px] lg:pb-28 lg:pt-40"
       >
-        {/* Background decoration is not part of the reading order. */}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
           <div className="absolute -right-32 -top-40 size-[28rem] rounded-full bg-[#4955c2]/25 blur-3xl sm:size-[38rem]" />
           <div className="absolute -bottom-48 -left-32 size-[28rem] rounded-full bg-[#087568]/20 blur-3xl sm:size-[36rem]" />
@@ -96,18 +95,15 @@ export function CinematicOpening() {
               <span className="block text-[#83e2d1]">through campus life.</span>
             </h1>
 
-            <p
-              data-gsap-reveal
-              className="mt-6 max-w-xl text-base leading-relaxed text-slate-300 sm:text-lg"
-            >
+            <p data-gsap-reveal className="mt-6 max-w-xl text-base leading-relaxed text-slate-300 sm:text-lg">
               Plan semester allowances, track daily campus spending, and stay ahead of bills
               without spreadsheets or guesswork.
             </p>
 
             <div data-gsap-reveal className="mt-9 flex flex-wrap items-center gap-4">
               <Link
-                href="/get-started"
-                className="inline-flex items-center gap-2 rounded-full bg-[#83e2d1] px-6 py-3.5 text-sm font-bold text-[#0b1726] transition hover:bg-[#a8eee2]"
+                href="/register"
+                className="inline-flex items-center gap-2 rounded-full bg-[#83e2d1] px-6 py-3.5 text-sm font-bold text-[#0b1726] transition hover:bg-[#a8eee2] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#83e2d1]"
               >
                 Get started free
                 <ArrowRight className="size-4" aria-hidden="true" />
@@ -115,7 +111,7 @@ export function CinematicOpening() {
 
               <a
                 href="#how-it-works"
-                className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-5 py-3.5 text-sm font-semibold text-white transition hover:border-white/30 hover:bg-white/10"
+                className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-5 py-3.5 text-sm font-semibold text-white transition hover:border-white/30 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
               >
                 See how it works
                 <ArrowDown className="size-4 text-[#83e2d1]" aria-hidden="true" />
