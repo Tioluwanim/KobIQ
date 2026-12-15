@@ -18,7 +18,12 @@ type Payment = {
 
 export default function PaymentComplete() {
   const params = useSearchParams();
-  const orderId = params.get("order_id") || params.get("reference") || "";
+  const orderId =
+    params.get("order_id") ||
+    params.get("transactionReference") ||
+    params.get("transaction_reference") ||
+    params.get("reference") ||
+    "";
   const [payment, setPayment] = useState<Payment | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -52,7 +57,7 @@ export default function PaymentComplete() {
 
       {!orderId ? (
         <p className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          Missing payment reference. Open this page from a KobIQ checkout flow.
+          Missing payment reference. Open this page from a KobIQ checkout flow. If Novac redirected you here, copy the order reference from your KobIQ activity and contact support.
         </p>
       ) : null}
 

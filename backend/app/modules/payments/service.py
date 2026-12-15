@@ -145,7 +145,10 @@ async def initiate_checkout(
         data = await adapter.initiate(
             transaction_reference=provider_reference,
             amount=order.amount,
-            redirect_url=f"{settings.frontend_base_url.rstrip('/')}/app/payments/complete",
+            redirect_url=(
+                f"{settings.frontend_base_url.rstrip('/')}/app/payments/complete"
+                f"?order_id={order.id}"
+            ),
             email=email,
             first_name=first_name,
             last_name=last_name,
