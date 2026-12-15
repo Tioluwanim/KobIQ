@@ -20,7 +20,7 @@ const PAYMENT_STEPS = [
     number: "02",
     title: "You complete checkout with Novac",
     description:
-      "KobIQ sends you to Novac's hosted checkout. Your card details are handled on the provider checkout page, not entered into a KobIQ wallet.",
+      "KobIQ sends you to Novac's hosted checkout. Payment details are handled on the provider checkout page, not stored in a KobIQ wallet.",
     Icon: CreditCard,
   },
   {
@@ -30,6 +30,12 @@ const PAYMENT_STEPS = [
       "The backend checks the provider reference, order reference, NGN currency and amount with Novac. A redirect alone is not proof of payment.",
     Icon: ShieldCheck,
   },
+];
+
+const PAYMENT_ASSURANCES = [
+  "A payment reference is tied to the order.",
+  "The backend verifies payment details with the provider.",
+  "An incomplete or unverified payment is not shown as successful.",
 ];
 
 export function NovacPaymentsScene() {
@@ -55,27 +61,32 @@ export function NovacPaymentsScene() {
             </h2>
 
             <p className="mt-5 text-base leading-relaxed text-[#bec6dc] sm:text-lg">
-              When you make a payment in KobIQ, the flow starts with a recorded order and continues on Novac's hosted
-              checkout. KobIQ then verifies the payment with Novac on the server before treating it as successful.
+              When you make a payment in KobIQ, the flow starts with a recorded
+              order and continues on Novac&apos;s hosted checkout. KobIQ then
+              verifies the payment with Novac on the server before treating it
+              as successful.
             </p>
 
             <div className="mt-7 rounded-2xl border border-[#83e2d1]/20 bg-[#153e3d]/50 p-4">
               <div className="flex items-start gap-3">
-                <ShieldCheck className="mt-0.5 size-5 shrink-0 text-[#83e2d1]" aria-hidden="true" />
+                <ShieldCheck
+                  className="mt-0.5 size-5 shrink-0 text-[#83e2d1]"
+                  aria-hidden="true"
+                />
                 <div>
-                  <p className="font-bold text-white">No KobIQ wallet. No customer deposits.</p>
+                  <p className="font-bold text-white">
+                    No KobIQ wallet. No customer deposits.
+                  </p>
                   <p className="mt-1 text-sm leading-relaxed text-[#bec6dc]">
-                    KobIQ is not a bank and does not hold customer deposits. Payment status is based on server-side
-                    verification, not just the checkout redirect.
+                    KobIQ is not a bank and does not hold customer deposits.
+                    Payment status is based on server-side verification, not
+                    just the checkout redirect.
                   </p>
                 </div>
               </div>
             </div>
 
-            <Link
-              href="/register"
-              className="btn btn-brand mt-7 inline-flex px-6"
-            >
+            <Link href="/register" className="btn btn-brand mt-7 inline-flex px-6">
               Get started with KobIQ
               <ArrowRight className="size-4" aria-hidden="true" />
             </Link>
@@ -83,14 +94,3 @@ export function NovacPaymentsScene() {
 
           <div className="space-y-4">
             {PAYMENT_STEPS.map(({ number, title, description, Icon }) => (
-              <article
-                key={number}
-                className="rounded-2xl border border-[#354059] bg-[#192238] p-5 sm:p-6"
-              >
-                <div className="flex items-start gap-4">
-                  <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#29335e] text-[#aeb6ff]">
-                    <Icon className="size-5" aria-hidden="true" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-extrabold tracking-[0.16em] text-[#83e2d1]">STEP {number}</p>
-                    <h3 className="font-heading mt-1 text-lg font-extrabold text-white">{title}</h3>
