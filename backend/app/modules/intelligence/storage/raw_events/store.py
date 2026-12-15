@@ -1,4 +1,4 @@
-"""Append-only in-memory/raw-event capture interface.
+﻿"""Append-only in-memory/raw-event capture interface.
 
 Production persistence should use DB tables in a future migration; this module
 defines the shape and a safe no-op/structured in-process record for now.
@@ -25,7 +25,16 @@ class RawEvent:
     notes: tuple[str, ...] = ()
 
 
-def make_raw_event(*, source_id: str, source_kind: str, user_id: UUID | None, payload: dict[str, Any], occurred_at: datetime | None = None, payload_hash: str | None = None, notes: tuple[str, ...] = ()) -> RawEvent:
+def make_raw_event(
+    *,
+    source_id: str,
+    source_kind: str,
+    user_id: UUID | None,
+    payload: dict[str, Any],
+    occurred_at: datetime | None = None,
+    payload_hash: str | None = None,
+    notes: tuple[str, ...] = (),
+) -> RawEvent:
     return RawEvent(
         id=uuid4(),
         source_id=source_id,

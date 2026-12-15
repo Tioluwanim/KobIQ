@@ -1,0 +1,310 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings
+from app.core.exceptions import AppError, ConflictError, NotFoundError, ServiceUnavailableError
+from app.modules.bank_connections.models import (
+    BankAccount,
+    BankConnection,
+    BankConsent,
+    BankTransaction,
+)
+from app.modules.bank_connections.providers.mono.client import MonoClient
+from app.modules.bank_connections.providers.mono.mapper import (
+    normalize_account,
+    normalize_transaction,
+)
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _mono_client(settings: Settings) -> MonoClient:
+    if not settings.mono_enabled:
+        raise ServiceUnavailableError(
+            "Bank connection is temporarily unavailable. You can continue managing your "
+            "finances manually."
+        )
+    if not settings.mono_secret_key:
+        raise ServiceUnavailableError("Bank connection is not configured")
+    return MonoClient(
+        secret_key=settings.mono_secret_key.get_secret_value(),
+        base_url=settings.mono_base_url,
+        timeout=settings.mono_timeout_seconds,
+    )
+
+
+async def start_connection(
+    session: AsyncSession,
+    settings: Settings,
+    *,
+    user_id: UUID,
+    consent_accepted: bool,
+    consent_version: str,
+) -> BankConnection:
+    if not settings.mono_enabled:
+        raise ServiceUnavailableError(
+            "Bank connection is temporarily unavailable. You can continue managing your "
+            "finances manually."
+        )
+    if not consent_accepted:
+        raise AppError("Consent is required before connecting a bank account")
+
+    conn = BankConnection(
+        user_id=user_id,
+        provider="mono",
+        status="PENDING",
+        consent_status="GRANTED",
+        data_status="UNKNOWN",
+    )
+    session.add(conn)
+    await session.flush()
+    session.add(
+        BankConsent(
+            user_id=user_id,
+            connection_id=conn.id,
+            provider="mono",
+            consent_version=consent_version,
+            scopes=["accounts", "transactions", "identity"],
+            purpose=(
+                "Allow KobIQ to read permissioned bank account and transaction data for your "
+                "financial dashboard."
+            ),
+            granted_at=_now(),
+            status="GRANTED",
+        )
+    )
+    await session.commit()
+    await session.refresh(conn)
+    return conn
+
+
+async def _sync_transactions_for_account(
+    session: AsyncSession, client: MonoClient, *, conn: BankConnection, account: BankAccount
+) -> int:
+    if not conn.provider_account_id:
+        return 0
+    payload = await client.get_transactions(conn.provider_account_id, page=1)
+    items = []
+    if isinstance(payload.get("data"), list):
+        items = payload["data"]
+    elif isinstance(payload.get("data"), dict) and isinstance(payload["data"].get("data"), list):
+        items = payload["data"]["data"]
+    imported = 0
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        norm = normalize_transaction(item, account_currency=account.currency)
+        if norm is None:
+            continue
+        exists = await session.scalar(
+            select(BankTransaction.id).where(
+                BankTransaction.bank_account_id == account.id,
+                BankTransaction.provider_transaction_id == norm.provider_transaction_id,
+            )
+        )
+        if exists:
+            continue
+        session.add(
+            BankTransaction(
+                bank_account_id=account.id,
+                provider_transaction_id=norm.provider_transaction_id,
+                amount=norm.amount,
+                currency=norm.currency,
+                direction=norm.direction,
+                narration=norm.narration,
+                transaction_at=norm.transaction_at,
+                posted_at=norm.posted_at,
+                category=norm.category,
+                balance_after=norm.balance_after,
+                source="MONO",
+                raw_metadata=norm.raw_metadata,
+            )
+        )
+        imported += 1
+    return imported
+
+
+async def complete_connection(
+    session: AsyncSession, settings: Settings, *, user_id: UUID, connection_id: UUID, code: str
+) -> BankConnection:
+    conn = await session.scalar(
+        select(BankConnection)
+        .where(BankConnection.id == connection_id, BankConnection.user_id == user_id)
+        .with_for_update()
+    )
+    if conn is None:
+        raise NotFoundError("Bank connection not found")
+    if conn.status in {"DISCONNECTED", "REVOKED"}:
+        raise ConflictError("This bank connection is no longer active")
+
+    client = _mono_client(settings)
+    exchanged = await client.exchange_code(code)
+    account_id = None
+    if isinstance(exchanged.get("id"), str):
+        account_id = exchanged["id"]
+    elif isinstance(exchanged.get("data"), dict) and isinstance(exchanged["data"].get("id"), str):
+        account_id = exchanged["data"]["id"]
+    elif isinstance(exchanged.get("account"), dict) and isinstance(
+        exchanged["account"].get("id"), str
+    ):
+        account_id = exchanged["account"]["id"]
+    if not account_id:
+        raise ServiceUnavailableError("Mono did not return a bank account identifier")
+
+    conn.provider_account_id = account_id
+    conn.status = "CONNECTED"
+    conn.failure_reason = None
+    conn.last_sync_attempt_at = _now()
+
+    account_payload = await client.get_account(account_id)
+    normalized = normalize_account(account_payload, provider_account_id=account_id)
+    conn.institution_name = normalized.institution_name
+    conn.data_status = normalized.data_status
+
+    acct = await session.scalar(
+        select(BankAccount)
+        .where(
+            BankAccount.connection_id == conn.id,
+            BankAccount.provider_account_id == account_id,
+        )
+        .with_for_update()
+    )
+    if acct is None:
+        acct = BankAccount(connection_id=conn.id, provider_account_id=account_id)
+        session.add(acct)
+    acct.institution_name = normalized.institution_name
+    acct.account_name = normalized.account_name
+    acct.account_number_masked = normalized.account_number_masked
+    acct.account_type = normalized.account_type
+    acct.currency = normalized.currency
+    acct.balance_available = normalized.balance_available
+    acct.balance_ledger = normalized.balance_ledger
+    acct.data_status = normalized.data_status
+
+    imported = await _sync_transactions_for_account(session, client, conn=conn, account=acct)
+    conn.last_sync_at = _now()
+    await session.commit()
+    await session.refresh(conn)
+    conn.imported_count = imported  # type: ignore[attr-defined]
+    return conn
+
+
+async def list_connections(session: AsyncSession, *, user_id: UUID) -> list[BankConnection]:
+    rows = await session.scalars(
+        select(BankConnection)
+        .where(BankConnection.user_id == user_id)
+        .order_by(BankConnection.created_at.desc())
+    )
+    return list(rows)
+
+
+async def get_connection_owned(
+    session: AsyncSession, *, user_id: UUID, connection_id: UUID
+) -> BankConnection:
+    conn = await session.scalar(
+        select(BankConnection).where(
+            BankConnection.id == connection_id, BankConnection.user_id == user_id
+        )
+    )
+    if conn is None:
+        raise NotFoundError("Bank connection not found")
+    return conn
+
+
+async def list_accounts(session: AsyncSession, *, connection_id: UUID) -> list[BankAccount]:
+    rows = await session.scalars(
+        select(BankAccount)
+        .where(BankAccount.connection_id == connection_id)
+        .order_by(BankAccount.created_at.desc())
+    )
+    return list(rows)
+
+
+async def list_transactions(
+    session: AsyncSession, *, user_id: UUID, connection_id: UUID, limit: int = 50
+) -> list[BankTransaction]:
+    conn = await get_connection_owned(session, user_id=user_id, connection_id=connection_id)
+    acct_rows = await session.scalars(
+        select(BankAccount.id).where(BankAccount.connection_id == conn.id)
+    )
+    acct_ids = list(acct_rows)
+    if not acct_ids:
+        return []
+    rows = await session.scalars(
+        select(BankTransaction)
+        .where(BankTransaction.bank_account_id.in_(acct_ids))
+        .order_by(BankTransaction.transaction_at.desc())
+        .limit(limit)
+    )
+    return list(rows)
+
+
+async def disconnect_connection(
+    session: AsyncSession, settings: Settings, *, user_id: UUID, connection_id: UUID
+) -> BankConnection:
+    conn = await session.scalar(
+        select(BankConnection)
+        .where(BankConnection.id == connection_id, BankConnection.user_id == user_id)
+        .with_for_update()
+    )
+    if conn is None:
+        raise NotFoundError("Bank connection not found")
+    if conn.status == "DISCONNECTED":
+        return conn
+    if conn.provider_account_id and settings.mono_enabled and settings.mono_secret_key:
+        client = _mono_client(settings)
+        try:
+            await client.unlink(conn.provider_account_id)
+        except ServiceUnavailableError:
+            conn.failure_reason = "Provider unlink failed; local access revoked"
+    conn.status = "DISCONNECTED"
+    conn.consent_status = "REVOKED"
+    conn.disconnected_at = _now()
+    consent = await session.scalar(
+        select(BankConsent)
+        .where(BankConsent.connection_id == conn.id, BankConsent.status == "GRANTED")
+        .order_by(BankConsent.created_at.desc())
+    )
+    if consent:
+        consent.status = "REVOKED"
+        consent.revoked_at = _now()
+    await session.commit()
+    await session.refresh(conn)
+    return conn
+
+
+async def sync_connection(
+    session: AsyncSession, settings: Settings, *, user_id: UUID, connection_id: UUID
+) -> tuple[BankConnection, int]:
+    conn = await session.scalar(
+        select(BankConnection)
+        .where(BankConnection.id == connection_id, BankConnection.user_id == user_id)
+        .with_for_update()
+    )
+    if conn is None:
+        raise NotFoundError("Bank connection not found")
+    if conn.status != "CONNECTED":
+        raise ConflictError("Only connected bank accounts can be synced")
+    if conn.consent_status != "GRANTED":
+        raise ConflictError("Bank consent has been revoked")
+    client = _mono_client(settings)
+    account = await session.scalar(
+        select(BankAccount)
+        .where(BankAccount.connection_id == conn.id)
+        .order_by(BankAccount.created_at.desc())
+    )
+    if account is None:
+        raise NotFoundError("Connected bank account record not found")
+    imported = await _sync_transactions_for_account(session, client, conn=conn, account=account)
+    conn.last_sync_attempt_at = _now()
+    conn.last_sync_at = _now()
+    await session.commit()
+    await session.refresh(conn)
+    return conn, imported

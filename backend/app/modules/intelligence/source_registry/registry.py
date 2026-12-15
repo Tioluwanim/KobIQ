@@ -1,4 +1,4 @@
-"""Source registry.
+﻿"""Source registry.
 
 Sources are configured, not hardcoded into pipeline logic.
 """
@@ -39,7 +39,9 @@ class SourceRegistry:
     def get(self, source_id: str) -> SourceConfig | None:
         return self._sources.get(source_id)
 
-    def list(self, *, kind: SourceKind | None = None, enabled_only: bool = False) -> list[SourceConfig]:
+    def list(
+        self, *, kind: SourceKind | None = None, enabled_only: bool = False
+    ) -> list[SourceConfig]:
         items = list(self._sources.values())
         if kind is not None:
             items = [s for s in items if s.kind == kind]
@@ -73,75 +75,159 @@ class SourceRegistry:
 
 def default_registry() -> SourceRegistry:
     reg = SourceRegistry()
-    # Layer 1: user
-    reg.register(SourceConfig(
-        source_id="user.financial_records", kind=SourceKind.USER, label="User financial records",
-        provider="kobiq.financial_profiles", source_type="internal", trust=TrustLevel.AUTHORITATIVE,
-        update_frequency="on_demand", requires_consent=True, enabled=True,
-        metadata={"authority_for": "user_stated_intent_and_self_reported_finances"},
-    ))
-    reg.register(SourceConfig(
-        source_id="user.preferences", kind=SourceKind.USER, label="User financial preferences/context",
-        provider="kobiq.financial_profiles", source_type="internal", trust=TrustLevel.AUTHORITATIVE,
-        update_frequency="on_demand", requires_consent=True, enabled=True,
-    ))
-    # Layer 2: bank (contract only; Mono adapter lives in bank_connections module when implemented)
-    reg.register(SourceConfig(
-        source_id="bank.transactions", kind=SourceKind.BANK, label="Connected bank transactions (provider-independent)",
-        provider="kobiq.bank_connections", source_type="internal_contract", trust=TrustLevel.HIGH,
-        update_frequency="on_sync", requires_consent=True, enabled=False,
-        requires_credentials=True,
-        metadata={"status": "contract_only", "note": "No bank_connections module/provider configured; intelligence uses manual data."},
-    ))
-    # Layer 3: platform
-    reg.register(SourceConfig(
-        source_id="platform.payments", kind=SourceKind.PLATFORM, label="KobIQ confirmed payments",
-        provider="kobiq.payments", source_type="internal", trust=TrustLevel.AUTHORITATIVE,
-        update_frequency="on_event", requires_consent=True, enabled=True,
-        metadata={"authority_for": "confirmed_kobiq_payment_state"},
-    ))
-    reg.register(SourceConfig(
-        source_id="platform.savings", kind=SourceKind.PLATFORM, label="KobIQ savings activity",
-        provider="kobiq.savings", source_type="internal", trust=TrustLevel.AUTHORITATIVE,
-        update_frequency="on_event", requires_consent=True, enabled=True,
-    ))
-    reg.register(SourceConfig(
-        source_id="platform.opportunities", kind=SourceKind.PLATFORM, label="KobIQ opportunities interactions/records",
-        provider="kobiq.opportunities", source_type="internal", trust=TrustLevel.HIGH,
-        update_frequency="on_demand", requires_consent=True, enabled=True,
-    ))
-    # Layer 4: official external
+    reg.register(
+        SourceConfig(
+            source_id="user.financial_records",
+            kind=SourceKind.USER,
+            label="User financial records",
+            provider="kobiq.financial_profiles",
+            source_type="internal",
+            trust=TrustLevel.AUTHORITATIVE,
+            update_frequency="on_demand",
+            requires_consent=True,
+            enabled=True,
+            metadata={"authority_for": "user_stated_intent_and_self_reported_finances"},
+        )
+    )
+    reg.register(
+        SourceConfig(
+            source_id="user.preferences",
+            kind=SourceKind.USER,
+            label="User financial preferences/context",
+            provider="kobiq.financial_profiles",
+            source_type="internal",
+            trust=TrustLevel.AUTHORITATIVE,
+            update_frequency="on_demand",
+            requires_consent=True,
+            enabled=True,
+        )
+    )
+    reg.register(
+        SourceConfig(
+            source_id="bank.transactions",
+            kind=SourceKind.BANK,
+            label="Connected bank transactions (provider-independent)",
+            provider="kobiq.bank_connections",
+            source_type="internal_contract",
+            trust=TrustLevel.HIGH,
+            update_frequency="on_sync",
+            requires_consent=True,
+            enabled=False,
+            requires_credentials=True,
+            metadata={
+                "status": "contract_only",
+                "note": (
+                    "No bank_connections provider configured; intelligence uses manual/platform "
+                    "data."
+                ),
+            },
+        )
+    )
+    reg.register(
+        SourceConfig(
+            source_id="platform.payments",
+            kind=SourceKind.PLATFORM,
+            label="KobIQ confirmed payments",
+            provider="kobiq.payments",
+            source_type="internal",
+            trust=TrustLevel.AUTHORITATIVE,
+            update_frequency="on_event",
+            requires_consent=True,
+            enabled=True,
+            metadata={"authority_for": "confirmed_kobiq_payment_state"},
+        )
+    )
+    reg.register(
+        SourceConfig(
+            source_id="platform.savings",
+            kind=SourceKind.PLATFORM,
+            label="KobIQ savings activity",
+            provider="kobiq.savings",
+            source_type="internal",
+            trust=TrustLevel.AUTHORITATIVE,
+            update_frequency="on_event",
+            requires_consent=True,
+            enabled=True,
+        )
+    )
+    reg.register(
+        SourceConfig(
+            source_id="platform.opportunities",
+            kind=SourceKind.PLATFORM,
+            label="KobIQ opportunities interactions/records",
+            provider="kobiq.opportunities",
+            source_type="internal",
+            trust=TrustLevel.HIGH,
+            update_frequency="on_demand",
+            requires_consent=True,
+            enabled=True,
+        )
+    )
     for sid, label, url in [
         ("official.cbn", "Central Bank of Nigeria publications/rates", "https://www.cbn.gov.ng/"),
         ("official.nbs", "National Bureau of Statistics", "https://www.nigerianstat.gov.ng/"),
         ("official.nnpc_fuel", "Official fuel price publications", None),
         ("official.university", "Official university announcements/calendars", None),
     ]:
-        reg.register(SourceConfig(
-            source_id=sid, kind=SourceKind.OFFICIAL, label=label, provider=sid.split('.',1)[1],
-            url=url, source_type="web", trust=TrustLevel.HIGH, update_frequency="on_demand",
-            requires_consent=False, requires_credentials=False, enabled=False,
+        reg.register(
+            SourceConfig(
+                source_id=sid,
+                kind=SourceKind.OFFICIAL,
+                label=label,
+                provider=sid.split(".", 1)[1],
+                url=url,
+                source_type="web",
+                trust=TrustLevel.HIGH,
+                update_frequency="on_demand",
+                requires_consent=False,
+                requires_credentials=False,
+                enabled=False,
+                metadata={"status": "connector_config_required"},
+            )
+        )
+    reg.register(
+        SourceConfig(
+            source_id="news.rss_configured",
+            kind=SourceKind.NEWS,
+            label="Configured RSS/news feeds",
+            provider="configured_news",
+            source_type="rss",
+            trust=TrustLevel.MEDIUM,
+            update_frequency="hourly",
+            requires_credentials=False,
+            enabled=False,
             metadata={"status": "connector_config_required"},
-        ))
-    # Layer 5: news
-    reg.register(SourceConfig(
-        source_id="news.rss_configured", kind=SourceKind.NEWS, label="Configured RSS/news feeds",
-        provider="configured_news", source_type="rss", trust=TrustLevel.MEDIUM,
-        update_frequency="hourly", requires_credentials=False, enabled=False,
-        metadata={"status": "connector_config_required"},
-    ))
-    # Layer 6: community
-    reg.register(SourceConfig(
-        source_id="community.public_sources", kind=SourceKind.COMMUNITY, label="Approved public community sources",
-        provider="configured_community", source_type="web", trust=TrustLevel.UNVERIFIED,
-        update_frequency="on_demand", requires_credentials=False, enabled=False,
-        metadata={"status": "connector_config_required", "notes": "Public only; no private groups/auth bypass."},
-    ))
-    # Layer 7: web
-    reg.register(SourceConfig(
-        source_id="web.approved_public", kind=SourceKind.WEB, label="Approved public web sources",
-        provider="configured_web", source_type="web", trust=TrustLevel.LOW,
-        update_frequency="on_demand", requires_credentials=False, enabled=False,
-        metadata={"status": "connector_config_required"},
-    ))
+        )
+    )
+    reg.register(
+        SourceConfig(
+            source_id="community.public_sources",
+            kind=SourceKind.COMMUNITY,
+            label="Approved public community sources",
+            provider="configured_community",
+            source_type="web",
+            trust=TrustLevel.UNVERIFIED,
+            update_frequency="on_demand",
+            requires_credentials=False,
+            enabled=False,
+            metadata={
+                "status": "connector_config_required",
+                "notes": "Public only; no private groups/auth bypass.",
+            },
+        )
+    )
+    reg.register(
+        SourceConfig(
+            source_id="web.approved_public",
+            kind=SourceKind.WEB,
+            label="Approved public web sources",
+            provider="configured_web",
+            source_type="web",
+            trust=TrustLevel.LOW,
+            update_frequency="on_demand",
+            requires_credentials=False,
+            enabled=False,
+            metadata={"status": "connector_config_required"},
+        )
+    )
     return reg

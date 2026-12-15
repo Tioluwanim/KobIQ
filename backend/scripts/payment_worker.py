@@ -1,14 +1,16 @@
-"""Poll the PostgreSQL durable job table for payment reconciliation work."""
+﻿"""Poll the PostgreSQL durable job table for payment reconciliation work."""
 
 import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
+from uuid import UUID
 
 from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.infrastructure.database.session import create_engine, create_session_factory
 from app.modules.payments import service
+from app.modules.payments.domain import PaymentStatus
 from app.modules.payments.models import DurableJob
 
 logger = logging.getLogger(__name__)
@@ -34,6 +36,7 @@ async def run_once() -> int:
                 )
                 .with_for_update(skip_locked=True)
                 .order_by(DurableJob.available_at)
+                .limit(1)
             )
             if job is None:
                 return 0
@@ -45,18 +48,16 @@ async def run_once() -> int:
 
             try:
                 if job.job_type == "PAYMENT_VERIFY":
-                    order_id = job.payload["order_id"]
-                    user_id = job.payload["user_id"]
-                    await service.verify_order(
-                        session,
-                        settings,
-                        __import__("uuid").UUID(str(user_id)),
-                        __import__("uuid").UUID(str(order_id)),
-                    )
+                    order_id = UUID(str(job.payload["order_id"]))
+                    user_id = UUID(str(job.payload["user_id"]))
+                    order = await service.verify_order(session, settings, user_id, order_id)
+                    if order.status == PaymentStatus.UNKNOWN:
+                        raise RuntimeError("Payment verification unresolved")
                 else:
                     raise RuntimeError("Unknown durable job type")
                 job.status = "COMPLETED"
                 job.locked_until = None
+                job.last_error = None
             except Exception as exc:
                 job.last_error = type(exc).__name__
                 if job.attempts >= job.max_attempts:

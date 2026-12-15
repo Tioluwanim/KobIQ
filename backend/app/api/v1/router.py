@@ -4,6 +4,7 @@ from fastapi import APIRouter
 
 from app.modules.activity.routes import router as activity_router
 from app.modules.auth.routes import router as auth_router
+from app.modules.bank_connections.routes import router as bank_connections_router
 from app.modules.financial_profiles.routes import router as finance_router
 from app.modules.intelligence.api.routes import router as intelligence_v2_router
 from app.modules.intelligence.routes import router as intelligence_router
@@ -27,4 +28,5 @@ api_v1_router.include_router(opportunities_router)
 api_v1_router.include_router(moderation_router)
 api_v1_router.include_router(payments_router)
 api_v1_router.include_router(novac_webhook_router)
+api_v1_router.include_router(bank_connections_router)
 api_v1_router.include_router(activity_router)

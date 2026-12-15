@@ -79,6 +79,15 @@ class Settings(BaseSettings):
         default_factory=lambda: ["18.233.137.110"]
     )
     novac_timeout_seconds: float = Field(default=20, gt=0, le=120)
+
+    mono_enabled: bool = False
+    mono_public_key: SecretStr | None = None
+    mono_secret_key: SecretStr | None = None
+    mono_webhook_secret: SecretStr | None = None
+    mono_base_url: str = "https://api.withmono.com"
+    mono_environment: Literal["test", "live"] = "test"
+    mono_timeout_seconds: float = Field(default=30, gt=0, le=120)
+
     forwarded_allow_ips: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["127.0.0.1"]
     )

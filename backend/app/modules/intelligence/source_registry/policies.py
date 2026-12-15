@@ -1,4 +1,4 @@
-"""Source authority/conflict policies.
+﻿"""Source authority/conflict policies.
 
 These rules are deterministic and documented.
 """
@@ -26,27 +26,52 @@ AUTHORITY_RULES: tuple[AuthorityRule, ...] = (
     AuthorityRule(
         domain="user_self_reported_financial_record",
         preferred_order=(SourceKind.USER,),
-        note="User-reported records are authoritative as reports; they may be marked stale/estimated.",
+        note=(
+            "User-reported records are authoritative as reports; they may be marked stale or "
+            "estimated."
+        ),
     ),
     AuthorityRule(
         domain="kobiq_confirmed_payment",
         preferred_order=(SourceKind.PLATFORM,),
-        note="Confirmed KobIQ platform records are authoritative for confirmed platform operations.",
+        note=(
+            "Confirmed KobIQ platform records are authoritative for confirmed platform "
+            "operations."
+        ),
     ),
     AuthorityRule(
         domain="bank_account_transaction_observation",
         preferred_order=(SourceKind.BANK, SourceKind.USER),
-        note="A verified bank transaction is stronger evidence that an account transaction occurred; user context may explain it.",
+        note=(
+            "A verified bank transaction is stronger evidence that an account transaction "
+            "occurred; user context may explain it."
+        ),
     ),
     AuthorityRule(
         domain="official_policy_or_published_statistic",
-        preferred_order=(SourceKind.OFFICIAL, SourceKind.NEWS, SourceKind.COMMUNITY, SourceKind.WEB),
-        note="Official publications are generally stronger evidence for formal policy/statistics than news/community/web.",
+        preferred_order=(
+            SourceKind.OFFICIAL,
+            SourceKind.NEWS,
+            SourceKind.COMMUNITY,
+            SourceKind.WEB,
+        ),
+        note=(
+            "Official publications are generally stronger evidence for formal policy/statistics "
+            "than news, community, or web signals."
+        ),
     ),
     AuthorityRule(
         domain="market_or_price_signal",
-        preferred_order=(SourceKind.OFFICIAL, SourceKind.WEB, SourceKind.NEWS, SourceKind.COMMUNITY),
-        note="Community signals are useful for trend detection but are unverified unless corroborated.",
+        preferred_order=(
+            SourceKind.OFFICIAL,
+            SourceKind.WEB,
+            SourceKind.NEWS,
+            SourceKind.COMMUNITY,
+        ),
+        note=(
+            "Community signals are useful for trend detection but are unverified unless "
+            "corroborated."
+        ),
     ),
 )
 

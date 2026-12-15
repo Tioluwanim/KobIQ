@@ -1,4 +1,4 @@
-"""Idempotent Novac webhook receiver."""
+﻿"""Idempotent Novac webhook receiver."""
 
 import hashlib
 import json
@@ -13,6 +13,7 @@ from app.api.dependencies import SessionDep, SettingsDep
 from app.core.exceptions import PermissionDeniedError
 from app.modules.payments import service
 from app.modules.payments.models import PaymentEvent, PaymentOrder
+from app.modules.payments.reconciliation import service as reconciliation
 
 router = APIRouter(prefix="/webhooks", tags=["webhooks"])
 logger = logging.getLogger(__name__)
@@ -56,7 +57,7 @@ async def novac_webhook(
 
     order = await session.scalar(
         select(PaymentOrder).where(PaymentOrder.provider_reference == reference)
-    )
+    ) if reference else None
     event = PaymentEvent(
         order_id=order.id if order else None,
         provider_name="novac",
@@ -75,9 +76,17 @@ async def novac_webhook(
         return {"received": True}
 
     if order:
+        # Re-verify server-side with Novac before trusting status.
         await service.verify_order(session, settings, order.user_id, order.id)
+        await reconciliation.enqueue(
+            session,
+            job_type="PAYMENT_VERIFY",
+            deduplication_key=f"payment-verify:{order.id}:{notify_type}:{payload_hash[:16]}",
+            payload={"order_id": str(order.id), "user_id": str(order.user_id)},
+        )
     else:
         logger.info(
-            "novac webhook for unknown provider reference", extra={"provider_reference": reference}
+            "novac webhook for unknown provider reference",
+            extra={"provider_reference": reference},
         )
     return {"received": True}

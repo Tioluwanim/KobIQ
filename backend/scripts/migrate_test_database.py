@@ -20,7 +20,7 @@ def main() -> int:
     child_env["ENVIRONMENT"] = "test"
     child_env["JWT_SECRET"] = "test-only-secret-0123456789-abcdefghij"  # noqa: S105
 
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603
         [sys.executable, "-m", "alembic", "upgrade", "head"],
         env=child_env,
         check=False,
