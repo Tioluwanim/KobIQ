@@ -1,0 +1,49 @@
+# Local development only. The credentials here are not for any deployed environment.
+x-app: &app
+  build: .
+  environment:
+    ENVIRONMENT: local
+    DATABASE_URL: postgresql+asyncpg://kobiq:kobiq@postgres:5432/kobiq
+    REDIS_URL: redis://redis:6379/0
+    CORS_ALLOWED_ORIGINS: http://localhost:3000
+    JWT_SECRET: change-me-local-development-only-secret
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: kobiq
+      POSTGRES_PASSWORD: kobiq
+      POSTGRES_DB: kobiq
+    ports: ["127.0.0.1:5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./scripts/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kobiq -d kobiq"]
+      interval: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+
+  migrate:
+    <<: *app
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *app
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+volumes:
+  pgdata:

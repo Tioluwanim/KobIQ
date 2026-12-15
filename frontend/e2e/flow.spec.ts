@@ -1,0 +1,25 @@
+import { expect, test } from "@playwright/test";
+test("register, save, pay, sign out", async ({ page }) => {
+  page.on("dialog", d => d.accept());
+  await page.goto("/register");
+  await page.getByLabel("Full name").fill("Ada Test");
+  await page.getByLabel("Email address").fill(`ada${Date.now()}@gmail.com`);
+  await page.getByLabel("Password", { exact: true }).fill("abc12345");
+  await page.getByLabel("Confirm password").fill("abc12345");
+  await page.getByLabel(/I accept/).check();
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.getByRole("link", { name: "Skip for now" }).click();
+  await page.getByRole("button", { name: "Grow" }).click();
+  await page.getByLabel("Goal name").fill("Laptop");
+  await page.getByLabel("Target amount").fill("5000");
+  await page.getByLabel("Target date").fill("2027-03-01");
+  await page.getByRole("button", { name: "Create goal" }).click();
+  await page.getByLabel("Amount", { exact: true }).fill("1000");
+  await page.getByRole("button", { name: "Test payment" }).click();
+  await page.getByRole("button", { name: "Activity" }).click();
+  await page.getByLabel("Simulate outcome").selectOption("succeeded");
+  await expect(page.getByText("Test receipt")).toBeVisible();
+  await page.getByRole("button", { name: "Profile" }).click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/login/);
+});

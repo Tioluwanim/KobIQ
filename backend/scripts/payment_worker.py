@@ -1,0 +1,87 @@
+"""Poll the PostgreSQL durable job table for payment reconciliation work."""
+
+import asyncio
+import logging
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import select
+
+from app.core.config import get_settings
+from app.infrastructure.database.session import create_engine, create_session_factory
+from app.modules.payments import service
+from app.modules.payments.models import DurableJob
+
+logger = logging.getLogger(__name__)
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+async def run_once() -> int:
+    settings = get_settings()
+    engine = create_engine(settings)
+    sessions = create_session_factory(engine)
+    processed = 0
+    try:
+        async with sessions() as session:
+            job = await session.scalar(
+                select(DurableJob)
+                .where(
+                    DurableJob.status.in_(["PENDING", "FAILED"]),
+                    DurableJob.available_at <= _now(),
+                    (DurableJob.locked_until.is_(None)) | (DurableJob.locked_until <= _now()),
+                )
+                .with_for_update(skip_locked=True)
+                .order_by(DurableJob.available_at)
+            )
+            if job is None:
+                return 0
+            job.status = "RUNNING"
+            job.locked_at = _now()
+            job.locked_until = _now() + timedelta(minutes=5)
+            job.attempts += 1
+            await session.commit()
+
+            try:
+                if job.job_type == "PAYMENT_VERIFY":
+                    order_id = job.payload["order_id"]
+                    user_id = job.payload["user_id"]
+                    await service.verify_order(
+                        session,
+                        settings,
+                        __import__("uuid").UUID(str(user_id)),
+                        __import__("uuid").UUID(str(order_id)),
+                    )
+                else:
+                    raise RuntimeError("Unknown durable job type")
+                job.status = "COMPLETED"
+                job.locked_until = None
+            except Exception as exc:
+                job.last_error = type(exc).__name__
+                if job.attempts >= job.max_attempts:
+                    job.status = "DEAD_LETTER"
+                    job.locked_until = None
+                else:
+                    job.status = "FAILED"
+                    job.available_at = _now() + timedelta(minutes=min(60, 2**job.attempts))
+                    job.locked_until = None
+                logger.error(
+                    "payment reconciliation job failed",
+                    extra={"job_id": str(job.id), "error_type": type(exc).__name__},
+                )
+            await session.commit()
+            processed = 1
+    finally:
+        await engine.dispose()
+    return processed
+
+
+async def main() -> None:
+    while True:
+        await run_once()
+        await asyncio.sleep(5)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
