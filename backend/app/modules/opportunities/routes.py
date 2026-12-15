@@ -7,6 +7,8 @@ from fastapi import APIRouter, Query
 
 from app.api.dependencies import SessionDep
 from app.modules.auth.dependencies import PrincipalDep
+from app.modules.financial_profiles.service import lagos_today
+from app.modules.intelligence.agents.opportunities.matching import rank_opportunities
 from app.modules.opportunities import service
 from app.modules.opportunities.domain import Category
 from app.modules.opportunities.schemas import (
@@ -20,6 +22,61 @@ from app.modules.opportunities.schemas import (
 from app.shared.pagination import Limit, Offset, Page
 
 router = APIRouter(prefix="/opportunities", tags=["opportunities"])
+
+
+@router.get("/recommendations")
+async def recommendations(
+    principal: PrincipalDep,
+    session: SessionDep,
+    limit: Limit = 20,
+    offset: Offset = 0,
+) -> dict[str, object]:
+    """Rank published, current listings; eligibility remains NEEDS_REVIEW."""
+    rows, total = await service.search(
+        session,
+        query=None,
+        category=None,
+        include_closed=False,
+        free_only=False,
+        limit=100,
+        offset=0,
+    )
+    profile = principal.user
+    ranked = rank_opportunities(
+        [service.public_view(row) for row in rows],
+        institution=profile.institution,
+        study_level=profile.study_level,
+        financial_aim=profile.financial_aim,
+        today=lagos_today(),
+    )
+    return {
+        "items": ranked[offset : offset + limit],
+        "total": len(ranked),
+        "catalogue_total": total,
+        "candidate_window": "100 most recently published visible listings",
+        "limit": limit,
+        "offset": offset,
+        "matching_profile": {
+            "available_fields": [
+                name
+                for name, value in {
+                    "institution": profile.institution,
+                    "study_level": profile.study_level,
+                    "financial_aim": profile.financial_aim,
+                }.items()
+                if value
+            ],
+            "missing_fields": [
+                name
+                for name, value in {
+                    "institution": profile.institution,
+                    "study_level": profile.study_level,
+                    "financial_aim": profile.financial_aim,
+                }.items()
+                if not value
+            ],
+        },
+    }
 
 
 @router.get("")

@@ -1,23 +1,28 @@
 # Guardian
 
-## Purpose
-Decision support before a user spends money.
+## Purchase affordability (preserved)
 
-## Endpoint
-`POST /api/v1/intelligence/guardian/assess`
+`POST /api/v1/intelligence/guardian/assess` remains the existing deterministic affordability
+contract. It returns `PROCEED`, `CAUTION`, `PROTECT`, or `UNKNOWN` using the shared financial
+engine, user balance, records, declared missing categories and safety buffer. The calculation does
+not use an LLM or the event anomaly score. Its response is persisted separately without changing
+the response shape.
 
-Request:
-```json
-{"amount":"5000.00","purchase_date":"2026-12-14","horizon_days":30}
-```
+## Event assessment (new, conservative)
 
-## Decision outcomes
-- `PROCEED`: affordable and no caution warnings
-- `CAUTION`: tight or affordable with warning flags (old/stale/estimated/missing-confidence signals)
-- `PROTECT`: projected to go below zero
-- `UNKNOWN`: missing key inputs
+`POST /api/v1/intelligence/guardian/events/{event_id}/assess` only loads the event for the
+authenticated owner. A comparison is attempted only for timestamped, amount-known,
+cash-direction-known events with a verified platform/payment status. The baseline uses up to 50
+prior events from the same user, source, type, category, direction and currency.
 
-## Notes
-- Uses deterministic affordability engine.
-- No money movement.
-- Returns reasons, assumptions, warnings, missing info, evidence, and data quality.
+- Fewer than 10 historical events or zero median absolute deviation produces `UNKNOWN`.
+- Otherwise, a robust median/MAD deviation produces `NORMAL`, `MEDIUM_RISK` or `HIGH_RISK`.
+- This is a review signal, not proof of fraud or authorization.
+- The result records evidence references, freshness, baseline count, robust score, rule version
+  and a suggested next step. A stable event+baseline fingerprint makes repeated assessments
+  idempotent.
+- Purchase, event-assessment history and acknowledge/resolve actions are user-scoped.
+
+There is no labelled fraud dataset, anomaly model, notification system or measured precision,
+recall, false-positive rate or detection delay. The event assessment is **PARTIAL**, not a fraud
+monitor.

@@ -1,4 +1,4 @@
-﻿"""Poll the PostgreSQL durable job table for payment reconciliation work."""
+"""Poll the PostgreSQL durable job table for payment reconciliation work."""
 
 import asyncio
 import logging
@@ -9,6 +9,10 @@ from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.infrastructure.database.session import create_engine, create_session_factory
+from app.modules.intelligence.twin.snapshots.service import (
+    REFRESH_JOB_TYPE,
+    run_refresh_job,
+)
 from app.modules.payments import service
 from app.modules.payments.domain import PaymentStatus
 from app.modules.payments.models import DurableJob
@@ -53,6 +57,10 @@ async def run_once() -> int:
                     order = await service.verify_order(session, settings, user_id, order_id)
                     if order.status == PaymentStatus.UNKNOWN:
                         raise RuntimeError("Payment verification unresolved")
+                elif job.job_type == REFRESH_JOB_TYPE:
+                    user_id = UUID(str(job.payload["user_id"]))
+                    job_result = await run_refresh_job(session, user_id, job_id=job.id)
+                    job.payload = {**job.payload, "result": job_result}
                 else:
                     raise RuntimeError("Unknown durable job type")
                 job.status = "COMPLETED"
@@ -68,7 +76,7 @@ async def run_once() -> int:
                     job.available_at = _now() + timedelta(minutes=min(60, 2**job.attempts))
                     job.locked_until = None
                 logger.error(
-                    "payment reconciliation job failed",
+                    "durable job failed",
                     extra={"job_id": str(job.id), "error_type": type(exc).__name__},
                 )
             await session.commit()

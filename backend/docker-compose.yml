@@ -45,5 +45,11 @@ services:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
 
+  worker:
+    <<: *app
+    command: ["python", "-m", "scripts.payment_worker"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
 volumes:
   pgdata:

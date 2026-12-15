@@ -30,6 +30,7 @@ RUN useradd --system --uid 10001 kobiq
 COPY --from=build /app/.venv ./.venv
 COPY app ./app
 COPY alembic ./alembic
+COPY scripts ./scripts
 COPY alembic.ini ./
 
 USER kobiq
