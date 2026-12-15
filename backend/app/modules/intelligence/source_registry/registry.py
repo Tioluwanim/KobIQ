@@ -112,13 +112,13 @@ def default_registry() -> SourceRegistry:
             trust=TrustLevel.HIGH,
             update_frequency="on_sync",
             requires_consent=True,
-            enabled=False,
-            requires_credentials=True,
+            enabled=True,
             metadata={
-                "status": "contract_only",
+                "status": "integrated_summary_only",
                 "note": (
-                    "No bank_connections provider configured; intelligence uses manual/platform "
-                    "data."
+                    "Read-only summaries are available for connected accounts with granted "
+                    "consent. The current bounded transaction sample is not a complete ledger "
+                    "and is excluded from deterministic financial totals."
                 ),
             },
         )

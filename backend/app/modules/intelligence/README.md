@@ -20,18 +20,20 @@ The Intelligence Engine may consume:
 - `financial_profiles` records/balance/preferences via service interfaces.
 - `payments` confirmed platform records (read-only).
 - `savings` records (read-only).
-- `opportunities` records (read-only, future use).
+- `bank_connections` records only for active connections with granted consent.
+- `opportunities` records (read-only; published entries only where applicable).
 
 It must NOT:
-- call Mono/provider APIs directly (future bank data must come via `bank_connections` contract).
+- call Mono/provider APIs directly (bank data comes via the existing `bank_connections` module).
 - initiate Novac transactions.
 - mutate user financial records as a side effect of intelligence calls.
 - bypass auth/ownership checks.
+- treat the current bounded bank transaction sample as a complete financial history.
 
 ## Data source layers (registered)
 
 1. User-provided financial/context data (enabled, internal)
-2. Connected bank data contract (registered, disabled until `bank_connections` contract exists)
+2. Connected bank data (read-only summaries from `bank_connections`, only with active consent)
 3. KobIQ platform data (enabled, internal)
 4. Official/structured external sources (registered, disabled/config required)
 5. News sources (registered, disabled/config required)
@@ -75,7 +77,7 @@ No LLM is used for numeric decisions.
 ## Not implemented yet (future stages)
 
 - Persistent raw event/provenance tables and migrations
-- Real bank_connections provider-independent contract/module integration
+- Complete bank-ledger ingestion for deterministic calculations (current bank sync/context is bounded)
 - Official/news/community/web connectors with scheduling and credentials
 - Conflict resolution persistence and entity resolution
 - Statistical/ML forecasting models

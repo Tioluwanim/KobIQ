@@ -15,8 +15,9 @@ def test_source_registry_contains_expected_core_sources() -> None:
     assert "bank.transactions" in ids
     bank = reg.get("bank.transactions")
     assert bank is not None
-    assert bank.enabled is False
+    assert bank.enabled is True
     assert bank.requires_consent is True
+    assert bank.metadata["status"] == "integrated_summary_only"
 
 
 def test_authority_policy_prefers_official_for_policy_claims() -> None:
