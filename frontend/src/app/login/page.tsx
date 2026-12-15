@@ -1,31 +1,89 @@
 "use client";
+
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { BrandLogo } from "@/components/brand-logo";
 import { recoverRedirect, signInWithEmail, signInWithGoogle, type Session } from "@/lib/auth/auth-service";
+
 export default function Login() {
-  const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
   async function run(task: () => Promise<Session | null>) {
-    setBusy(true); setError("");
-    try { if (await task()) location.assign("/app"); } catch (e) { setError((e as Error).message); }
-    setBusy(false);
+    setBusy(true);
+    setError("");
+    try {
+      const session = await task();
+      if (session) window.location.assign("/app");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Sign-in failed. Please try again.");
+    } finally {
+      setBusy(false);
+    }
   }
+
   useEffect(() => {
-    void recoverRedirect()
-      .then((session) => { if (session) location.assign("/app"); })
-      .catch((e) => setError((e as Error).message));
+    let active = true;
+    setBusy(true);
+    recoverRedirect()
+      .then((session) => {
+        if (active && session) window.location.assign("/app");
+      })
+      .catch((cause) => {
+        if (active) setError(cause instanceof Error ? cause.message : "Google sign-in could not be completed.");
+      })
+      .finally(() => {
+        if (active) setBusy(false);
+      });
+    return () => { active = false; };
   }, []);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    await run(() => signInWithEmail({
+      email: String(form.get("email") ?? "").trim(),
+      password: String(form.get("password") ?? ""),
+    }));
+  }
+
   return (
-    <main className="mx-auto max-w-md px-5 py-16">
-      <h1 className="text-3xl font-extrabold">Sign in to KobIQ</h1>
-      <form className="mt-6 space-y-3" onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); run(() => signInWithEmail({ email: String(f.get("email")), password: String(f.get("password")) })); }}>
-        <input name="email" type="email" required aria-label="Email" placeholder="Email" className="field" />
-        <input name="password" type="password" required aria-label="Password" placeholder="Password" className="field" />
-        <button disabled={busy} className="btn btn-main w-full">Sign in</button>
-      </form>
-      <button disabled={busy} onClick={() => run(signInWithGoogle)} className="btn btn-alt mt-3 w-full">Continue with Google</button>
-      {error && <p role="alert" className="mt-3 text-red-700">{error}</p>}
-      <Link href="/reset" className="mt-4 block underline">Forgot password?</Link>
-      <Link href="/register" className="mt-4 block underline">Create an account</Link>
+    <main className="flex min-h-screen items-center justify-center bg-mist px-5 py-12">
+      <section className="w-full max-w-md rounded-3xl border border-[#e2e5ef] bg-white p-6 shadow-sm sm:p-8">
+        <Link href="/" aria-label="KobIQ home"><BrandLogo size="lg" /></Link>
+        <p className="mt-7 text-xs font-bold uppercase tracking-[0.18em] text-[#4955c2]">Welcome back</p>
+        <h1 className="mt-2 text-3xl font-extrabold text-[#10172a]">Sign in to KobIQ</h1>
+        <p className="mt-2 text-sm leading-relaxed text-[#515a70]">Pick up where you left off with your records, plans and opportunities.</p>
+
+        <form className="mt-7 space-y-4" onSubmit={submit}>
+          <label htmlFor="login-email" className="block text-sm font-semibold text-[#10172a]">
+            Email address
+            <input id="login-email" name="email" type="email" autoComplete="email" required className="field mt-1" />
+          </label>
+          <label htmlFor="login-password" className="block text-sm font-semibold text-[#10172a]">
+            Password
+            <input id="login-password" name="password" type="password" autoComplete="current-password" required className="field mt-1" />
+          </label>
+          <div className="text-right">
+            <Link href="/reset" className="text-sm font-semibold text-[#4955c2] underline underline-offset-2">Forgot password?</Link>
+          </div>
+          <button disabled={busy} className="btn btn-main w-full disabled:cursor-not-allowed disabled:opacity-60">
+            {busy ? "Signing you in…" : "Sign in"}
+          </button>
+        </form>
+
+        <div className="my-5 flex items-center gap-3 text-xs text-[#7a8295]">
+          <span className="h-px flex-1 bg-[#e2e5ef]" />or<span className="h-px flex-1 bg-[#e2e5ef]" />
+        </div>
+        <button disabled={busy} onClick={() => void run(signInWithGoogle)} className="btn btn-alt w-full disabled:cursor-not-allowed disabled:opacity-60">
+          Continue with Google
+        </button>
+
+        {error && <p role="alert" aria-live="assertive" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+        <p className="mt-6 text-center text-sm text-[#515a70]">
+          New to KobIQ? <Link href="/register" className="font-bold text-[#4955c2] underline underline-offset-2">Create an account</Link>
+        </p>
+      </section>
     </main>
   );
 }
