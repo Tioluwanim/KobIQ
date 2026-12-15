@@ -9,6 +9,7 @@ const navLinks = [
   { href: "#the-problem", label: "The Problem" },
   { href: "#meet-kobiq", label: "Meet KobIQ" },
   { href: "#pillars", label: "Protect · Manage · Grow" },
+  { href: "#novac-payments", label: "Novac Payments" },
   { href: "#connect-bank", label: "Connect Bank" },
 ];
 
@@ -27,14 +28,14 @@ export function LandingNavbar() {
     <header
       className={`fixed inset-x-0 top-0 z-50 transition-all duration-300 ${
         scrolled
-          ? "border-b border-white/10 bg-[#10172a]/90 py-3 backdrop-blur-md shadow-lg"
+          ? "border-b border-white/10 bg-[#10172a]/90 py-3 shadow-lg backdrop-blur-md"
           : "bg-transparent py-4"
       }`}
     >
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 sm:px-8">
         <BrandLogo surface="dark" size="sm" priority />
 
-        <nav aria-label="Primary" className="hidden items-center gap-7 lg:flex">
+        <nav aria-label="Primary" className="hidden items-center gap-5 xl:gap-7 xl:flex">
           {navLinks.map((item) => (
             <a
               key={item.href}
@@ -46,7 +47,7 @@ export function LandingNavbar() {
           ))}
         </nav>
 
-        <div className="hidden items-center gap-3 md:flex">
+        <div className="hidden items-center gap-3 xl:flex">
           <Link
             href="/login"
             className="btn border border-white/20 bg-white/5 px-4 text-sm text-white hover:bg-white/15"
@@ -62,32 +63,33 @@ export function LandingNavbar() {
           type="button"
           aria-label={open ? "Close navigation menu" : "Open navigation menu"}
           aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
-          className="grid size-11 place-items-center rounded-xl border border-white/15 bg-white/10 text-white md:hidden"
+          aria-controls="kobiq-mobile-navigation"
+          onClick={() => setOpen((value) => !value)}
+          className="grid size-11 place-items-center rounded-xl border border-white/15 bg-white/10 text-white focus-visible:outline-white xl:hidden"
         >
-          {open ? <X className="size-5" /> : <Menu className="size-5" />}
+          {open ? <X className="size-5" aria-hidden="true" /> : <Menu className="size-5" aria-hidden="true" />}
         </button>
       </div>
 
       {open && (
-        <div className="border-t border-white/10 bg-[#10172a] px-5 py-5 md:hidden">
-          <div className="flex flex-col gap-3">
+        <nav
+          id="kobiq-mobile-navigation"
+          aria-label="Compact primary"
+          className="max-h-[calc(100dvh-5rem)] overflow-y-auto border-t border-white/10 bg-[#10172a] px-5 py-5 xl:hidden"
+        >
+          <div className="flex flex-col gap-2">
             {navLinks.map((item) => (
               <a
                 key={item.href}
                 href={item.href}
                 onClick={() => setOpen(false)}
-                className="rounded-lg px-2 py-2 text-sm font-medium text-[#f0f2ff] hover:bg-white/10"
+                className="rounded-lg px-3 py-3 text-sm font-medium text-[#f0f2ff] hover:bg-white/10 focus-visible:outline-white"
               >
                 {item.label}
               </a>
             ))}
-            <div className="mt-2 grid grid-cols-2 gap-3 pt-2 border-t border-white/10">
-              <Link
-                href="/login"
-                onClick={() => setOpen(false)}
-                className="btn border border-white/20 bg-white/5 text-white"
-              >
+            <div className="mt-2 grid grid-cols-2 gap-3 border-t border-white/10 pt-4">
+              <Link href="/login" onClick={() => setOpen(false)} className="btn border border-white/20 bg-white/5 text-white">
                 Sign in
               </Link>
               <Link href="/register" onClick={() => setOpen(false)} className="btn btn-brand">
@@ -95,9 +97,8 @@ export function LandingNavbar() {
               </Link>
             </div>
           </div>
-        </div>
+        </nav>
       )}
     </header>
   );
 }
-
