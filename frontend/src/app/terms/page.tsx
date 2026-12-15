@@ -1,3 +1,27 @@
-export default function Page() {
-  return <main className="mx-auto max-w-xl px-5 py-16"><h1 className="text-3xl font-extrabold">Terms</h1><p className="mt-4">Placeholder. The reviewed text has not been written yet. Do not launch with this page.</p></main>;
+import Link from "next/link";
+
+export default function TermsPage() {
+  return (
+    <main className="mx-auto max-w-3xl px-5 py-12 sm:py-16">
+      <Link href="/register" className="text-sm font-semibold text-[#4955c2] underline">Back to registration</Link>
+      <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+        <strong>Draft terms:</strong> This is a product-specific draft for review, not a final legal agreement. The KobIQ operator's legal name, contact details, governing-law wording and dispute process must be completed and reviewed by qualified counsel before public launch.
+      </div>
+      <h1 className="mt-8 text-3xl font-extrabold text-[#10172a]">KobIQ Terms of Service</h1>
+      <p className="mt-2 text-sm text-[#515a70]">Draft date: 15 December 2026</p>
+
+      <div className="prose-kobiq mt-8 space-y-6 text-sm leading-7 text-[#394258]">
+        <section><h2 className="text-xl font-bold text-[#10172a]">1. About KobIQ</h2><p>KobIQ is a student-focused financial organisation and opportunity platform. It provides tools for recording personal finances, planning savings, reviewing affordability scenarios, viewing opportunities and accessing supported payment services. KobIQ is not a bank, does not open a deposit account for you and does not hold customer deposits or operate a customer wallet.</p></section>
+        <section><h2 className="text-xl font-bold text-[#10172a]">2. Eligibility and account security</h2><p>You must provide accurate registration information, keep your sign-in credentials private and notify the KobIQ team through the support channel published in the application if you suspect unauthorised access. You are responsible for activity carried out through your account unless applicable law provides otherwise. Do not share your bank PIN, password or one-time password with KobIQ.</p></section>
+        <section><h2 className="text-xl font-bold text-[#10172a]">3. Financial records and estimates</h2><p>Amounts you enter manually are user-provided records and are not independently verified by KobIQ. Bank information, where you choose to connect an account, is supplied through the selected provider and may be delayed, incomplete or unavailable. Affordability checks, projections and scenarios are estimates based on available inputs; they are not guarantees of future balances or outcomes. Review important information with the original provider before making a financial decision.</p></section>
+        <section><h2 className="text-xl font-bold text-[#10172a]">4. Payments and third-party services</h2><p>Where a supported payment is offered, the payment process may be handled by Novac or another clearly identified provider. A redirect, pending status or screenshot is not proof that a payment succeeded. KobIQ relies on server-side payment verification and will display the status available to it. Provider terms, outages, settlement delays and refund processes may also apply. Do not submit a payment twice while the first attempt is still being checked.</p></section>
+        <section><h2 className="text-xl font-bold text-[#10172a]">5. Opportunities and third-party listings</h2><p>Opportunity listings may be submitted or supplied by third parties. A verification label describes the moderation status shown in KobIQ; it is not a guarantee of an organiser's conduct, a job, scholarship, discount or outcome. Review eligibility, fees, deadlines and organiser identity independently before sharing information or paying anyone.</p></section>
+        <section><h2 className="text-xl font-bold text-[#10172a]">6. Appropriate use</h2><p>Do not misuse the service, attempt to access another person's account, interfere with platform security, submit knowingly false information, or use KobIQ to facilitate fraud or unlawful activity. KobIQ may restrict access where necessary to protect users, the platform or other parties, subject to applicable law.</p></section>
+        <section><h2 className="text-xl font-bold text-[#10172a]">7. No professional financial advice</h2><p>KobIQ provides information-management and planning tools, not personalised investment, legal, tax or professional financial advice. You remain responsible for your decisions and should seek an appropriately qualified professional for advice where needed.</p></section>
+        <section><h2 className="text-xl font-bold text-[#10172a]">8. Availability and changes</h2><p>Features may be unavailable, changed or withdrawn as the product develops or when a connected provider is unavailable. We will aim to explain material changes in the application. Nothing in these draft terms limits rights that cannot lawfully be limited.</p></section>
+        <section><h2 className="text-xl font-bold text-[#10172a]">9. Privacy</h2><p>Information about the data KobIQ is designed to use and the providers that may process it is described in the <Link href="/privacy" className="font-semibold text-[#4955c2] underline">Privacy Policy draft</Link>. Read it before creating an account.</p></section>
+        <section><h2 className="text-xl font-bold text-[#10172a]">10. Contact and final details</h2><p>The operator's legal name, registered address, official support contact, governing law and dispute-resolution details have not yet been supplied in this draft. These details must be added before these terms are used as a binding public agreement.</p></section>
+      </div>
+    </main>
+  );
 }
