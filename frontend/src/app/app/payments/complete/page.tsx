@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 
@@ -16,7 +16,7 @@ type Payment = {
   description: string;
 };
 
-export default function PaymentComplete() {
+function PaymentCompleteContent() {
   const params = useSearchParams();
   const orderId =
     params.get("order_id") ||
@@ -88,5 +88,21 @@ export default function PaymentComplete() {
         </div>
       ) : null}
     </main>
+  );
+}
+
+function PaymentCompleteFallback() {
+  return (
+    <main className="mx-auto max-w-xl px-5 py-12">
+      <p className="text-sm text-[#515a70]">Loading payment status...</p>
+    </main>
+  );
+}
+
+export default function PaymentComplete() {
+  return (
+    <Suspense fallback={<PaymentCompleteFallback />}>
+      <PaymentCompleteContent />
+    </Suspense>
   );
 }
