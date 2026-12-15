@@ -83,14 +83,21 @@ export function PillarsShowcase() {
     <MotionConfig reducedMotion="user">
       <div id="pillars" ref={sectionRef} className="bg-white">
         {/* SCENE 5 — PROTECT */}
-        <section className="border-t border-[#e2e5ef] px-5 py-20 sm:px-8 lg:py-28">
+        <section
+          id="how-it-works"
+          aria-labelledby="how-it-works-title"
+          className="scroll-mt-24 border-t border-[#e2e5ef] px-5 py-20 sm:px-8 lg:py-28"
+        >
           <div className="mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-12">
             <div className="lg:col-span-6">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e1f7f2] px-3 py-1 text-xs font-bold text-[#087568]">
                 <Shield className="size-3.5" />
                 05 · Protect
               </span>
-              <h2 className="font-heading mt-3 text-3xl font-extrabold tracking-tight text-[#10172a] sm:text-4xl">
+              <h2
+                id="how-it-works-title"
+                className="font-heading mt-3 text-3xl font-extrabold tracking-tight text-[#10172a] sm:text-4xl"
+              >
                 Check what happens before you spend.
               </h2>
               <p className="mt-4 text-base leading-relaxed text-[#515a70]">
