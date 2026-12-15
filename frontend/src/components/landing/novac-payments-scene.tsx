@@ -94,3 +94,64 @@ export function NovacPaymentsScene() {
 
           <div className="space-y-4">
             {PAYMENT_STEPS.map(({ number, title, description, Icon }) => (
+              <article
+                key={number}
+                className="rounded-2xl border border-[#354059] bg-[#192238] p-5 sm:p-6"
+              >
+                <div className="flex items-start gap-4">
+                  <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#29335e] text-[#aeb6ff]">
+                    <Icon className="size-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-extrabold tracking-[0.16em] text-[#83e2d1]">
+                      STEP {number}
+                    </p>
+                    <h3 className="font-heading mt-1 text-lg font-extrabold text-white">
+                      {title}
+                    </h3>
+                    <p className="mt-2 text-sm leading-relaxed text-[#bec6dc]">
+                      {description}
+                    </p>
+                  </div>
+                </div>
+              </article>
+            ))}
+
+            <div className="rounded-2xl border border-[#354059] bg-[#192238] p-5 sm:p-6">
+              <div className="flex items-center gap-2">
+                <CheckCircle2
+                  className="size-5 text-[#83e2d1]"
+                  aria-hidden="true"
+                />
+                <h3 className="font-heading font-extrabold text-white">
+                  Designed around payment clarity
+                </h3>
+              </div>
+              <ul className="mt-4 space-y-3">
+                {PAYMENT_ASSURANCES.map((assurance) => (
+                  <li
+                    key={assurance}
+                    className="flex items-start gap-2.5 text-sm leading-relaxed text-[#bec6dc]"
+                  >
+                    <CheckCircle2
+                      className="mt-0.5 size-4 shrink-0 text-[#83e2d1]"
+                      aria-hidden="true"
+                    />
+                    <span>{assurance}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <p className="flex items-start gap-2 rounded-xl bg-[#121b30] px-4 py-3 text-xs leading-relaxed text-[#aeb8ce]">
+              <Clock3 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              Payment and bill-payment options may vary while provider services
+              are being tested and enabled. The app will show the services
+              currently available to your account.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
