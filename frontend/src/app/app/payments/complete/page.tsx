@@ -28,11 +28,17 @@ export default function PaymentComplete() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function verify(id: string) {
+  async function verify(idOrRef: string) {
     setBusy(true);
     setError("");
     try {
-      const result = await api<Payment>(`/payments/${id}/verify`, { method: "POST" });
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idOrRef);
+      let orderIdToVerify = idOrRef;
+      if (!isUuid) {
+        const byRef = await api<Payment>(`/payments/by-reference/${encodeURIComponent(idOrRef)}`);
+        orderIdToVerify = byRef.id;
+      }
+      const result = await api<Payment>(`/payments/${orderIdToVerify}/verify`, { method: "POST" });
       setPayment(result);
     } catch (e) {
       setError((e as Error).message);

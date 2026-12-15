@@ -112,6 +112,16 @@ async def verify(
     return view(order)
 
 
+@router.get("/by-reference/{provider_reference}")
+async def read_order_by_reference(
+    provider_reference: str,
+    principal: PrincipalDep,
+    session: SessionDep,
+) -> PaymentView:
+    order = await service.get_by_provider_reference(session, principal.user.id, provider_reference)
+    return view(order)
+
+
 @router.get("/{order_id}")
 async def read_order(
     order_id: UUID,

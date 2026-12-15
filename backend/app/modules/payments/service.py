@@ -38,6 +38,20 @@ async def verify_order_owner(session: AsyncSession, user_id: UUID, order_id: UUI
     return order
 
 
+async def get_by_provider_reference(
+    session: AsyncSession, user_id: UUID, provider_reference: str
+) -> PaymentOrder:
+    order = await session.scalar(
+        select(PaymentOrder).where(
+            PaymentOrder.provider_reference == provider_reference,
+            PaymentOrder.user_id == user_id,
+        )
+    )
+    if order is None:
+        raise NotFoundError("Payment order not found")
+    return order
+
+
 def adapter_for(settings: Settings) -> NovacAdapter:
     if not settings.novac_public_key or not settings.novac_secret_key:
         raise ServiceUnavailableError("Novac is not configured")

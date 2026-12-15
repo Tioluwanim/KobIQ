@@ -247,9 +247,10 @@ async def build_twin_snapshot(session: AsyncSession, user_id: UUID) -> dict[str,
         "environmental_context": {
             "status": "not_connected",
             "signals": [],
+            "bank_context": ctx.bank,
             "note": (
                 "No external/news/community connectors configured. "
-                "Twin uses user/platform data only."
+                "Twin uses user/platform data and optional connected-bank summaries when consented."
             ),
         },
         "uncertainty": {
@@ -290,8 +291,12 @@ async def build_twin_snapshot(session: AsyncSession, user_id: UUID) -> dict[str,
                 {
                     "source_id": "bank.transactions",
                     "kind": "bank",
-                    "used": False,
-                    "reason": "no bank_connections contract implementation/data",
+                    "used": bool(ctx.bank.get("connected")),
+                    "reason": (
+                        None
+                        if ctx.bank.get("connected")
+                        else "no consented connected bank data"
+                    ),
                 },
             ],
             "evidence": evidence,

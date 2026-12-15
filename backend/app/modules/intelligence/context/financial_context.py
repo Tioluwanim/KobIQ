@@ -2,12 +2,14 @@
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.bank_connections.models import BankAccount, BankConnection, BankTransaction
 from app.modules.financial_profiles import service as profile_service
 from app.modules.financial_profiles.domain import Kind
 from app.modules.financial_profiles.models import (
@@ -26,6 +28,7 @@ class FinancialContext:
     preferences: dict[str, Any]
     savings: dict[str, Any]
     payments: dict[str, Any]
+    bank: dict[str, Any]
     data_quality: dict[str, Any]
 
 
@@ -138,6 +141,70 @@ async def load_financial_context(session: AsyncSession, user_id: UUID) -> Financ
         "provider": "novac",
     }
 
+    bank_connections = list(
+        await session.scalars(
+            select(BankConnection)
+            .where(BankConnection.user_id == user_id)
+            .order_by(BankConnection.created_at.desc())
+        )
+    )
+    connected = [
+        c for c in bank_connections if c.status == "CONNECTED" and c.consent_status == "GRANTED"
+    ]
+    bank_accounts: list[dict[str, Any]] = []
+    tx_count = 0
+    tx_total_credit = Decimal("0")
+    tx_total_debit = Decimal("0")
+    if connected:
+        acct_rows = list(
+            await session.scalars(
+                select(BankAccount).where(
+                    BankAccount.connection_id.in_([c.id for c in connected])
+                )
+            )
+        )
+        bank_accounts = [
+            {
+                "id": str(a.id),
+                "institution_name": a.institution_name,
+                "account_number_masked": a.account_number_masked,
+                "currency": a.currency,
+                "balance_available": str(a.balance_available)
+                if a.balance_available is not None
+                else None,
+                "data_status": a.data_status,
+                "source": "MONO",
+            }
+            for a in acct_rows
+        ]
+        if acct_rows:
+            tx_rows = list(
+                await session.scalars(
+                    select(BankTransaction)
+                    .where(BankTransaction.bank_account_id.in_([a.id for a in acct_rows]))
+                    .order_by(BankTransaction.transaction_at.desc())
+                    .limit(200)
+                )
+            )
+            tx_count = len(tx_rows)
+            for tx in tx_rows:
+                amt = tx.amount
+                if tx.direction == "CREDIT":
+                    tx_total_credit += amt
+                else:
+                    tx_total_debit += amt
+    bank = {
+        "connected": bool(connected),
+        "connection_count": len(bank_connections),
+        "connected_count": len(connected),
+        "accounts": bank_accounts,
+        "transaction_count_sampled": tx_count,
+        "credit_total_sampled": str(tx_total_credit) if tx_count else None,
+        "debit_total_sampled": str(tx_total_debit) if tx_count else None,
+        "provider": "mono" if bank_connections else None,
+        "consent_required": True,
+    }
+
     missing = []
     by_kind = {k.value: False for k in Kind}
     for r in record_rows:
@@ -155,7 +222,8 @@ async def load_financial_context(session: AsyncSession, user_id: UUID) -> Financ
         "balance_present": balance_row is not None,
         "balance_age_days": balance_age_days,
         "missing_core_inputs": missing,
-        "has_any_data": bool(records or balance_row or plan_count or pay_count),
+        "has_any_data": bool(records or balance_row or plan_count or pay_count or connected),
+        "bank_connected": bool(connected),
     }
     return FinancialContext(
         user_id=user_id,
@@ -165,5 +233,6 @@ async def load_financial_context(session: AsyncSession, user_id: UUID) -> Financ
         preferences=preferences,
         savings=savings,
         payments=payments,
+        bank=bank,
         data_quality=data_quality,
     )

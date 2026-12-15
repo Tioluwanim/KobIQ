@@ -23,6 +23,9 @@ type BankConnection = { id: string; provider: string; status: string; data_statu
 type BankTx = { id: string; provider_transaction_id: string; amount: string; currency: string; direction: string; narration: string | null; transaction_at: string; category: string | null; source: string };
 type Payment = { id: string; status: string; amount: string; currency: string; description: string; provider_reference: string | null; customer_reference: string };
 type Checkout = { order_id: string; provider: string; provider_reference: string; checkout_url: string; amount: string; currency: string; expires_at: string };
+type Twin = { generated_at: string; financial_state: { balance: { amount: string; as_of: string } | null; monthly_summary: { net: string | null; missing: string[] } }; uncertainty: { confidence: { overall: string; records: string; balance: string }; missing_inputs: string[] }; data_quality: { has_any_data: boolean; bank_connected?: boolean }; provenance?: { sources_used?: Array<{ source_id: string; kind: string; used?: boolean; reason?: string | null }> } };
+type Guardian = { decision: string; reasons: string[]; missing_information: string[]; warnings: string[]; projected: { lowest_balance: string | null; lowest_on: string | null; buffer: string | null } };
+type Simulation = { name: string; baseline: { monthly_projection: { net: string | null; available_to_save: string | null } }; simulated: { monthly_projection: { net: string | null; available_to_save: string | null } }; comparison: { monthly_net_delta: string | null; monthly_available_to_save_delta: string | null; verdict_changed: boolean }; assumptions: string[]; notes: string[] };
 
 const client = new QueryClient();
 const tabs = ["Home", "Plans", "Discover", "Insights", "Activity", "Profile"] as const;
@@ -42,6 +45,8 @@ function Shell() {
   const [bankMessage, setBankMessage] = useState("");
   const [monoCode, setMonoCode] = useState("");
   const [activeConn, setActiveConn] = useState("");
+  const [simResult, setSimResult] = useState<Simulation | null>(null);
+  const [simError, setSimError] = useState("");
   const qc = useQueryClient();
 
   const me = useQuery({ queryKey: ["me"], queryFn: () => api<Me>("/users/me") });
@@ -53,6 +58,7 @@ function Shell() {
   const prefs = useQuery({ queryKey: ["preferences"], queryFn: () => api<Preferences>("/finance/preferences"), enabled: !!me.data });
   const summary = useQuery({ queryKey: ["summary"], queryFn: () => api<Summary>("/finance/summary"), enabled: !!me.data });
   const upcoming = useQuery({ queryKey: ["upcoming"], queryFn: () => api<Upcoming>("/finance/upcoming"), enabled: !!me.data });
+  const twin = useQuery({ queryKey: ["twin"], queryFn: () => api<Twin>("/intelligence/twin"), enabled: !!me.data });
   const banks = useQuery({ queryKey: ["banks"], queryFn: () => api<BankConnection[]>("/bank-connections"), enabled: !!me.data });
   const bankTx = useQuery({ queryKey: ["bank-tx", activeConn], queryFn: () => api<BankTx[]>(`/bank-connections/${activeConn}/transactions`), enabled: !!me.data && !!activeConn });
 
@@ -119,8 +125,15 @@ function Shell() {
     setAffordError("");
     const form = new FormData(event.currentTarget);
     try {
-      const result = await api<Affordability>("/finance/affordability", { amount: form.get("amount"), purchase_date: form.get("purchase_date") || undefined });
-      setAfford(result);
+      const body = { amount: form.get("amount"), purchase_date: form.get("purchase_date") || undefined };
+      // Prefer existing intelligence Guardian endpoint; fall back to finance affordability endpoint.
+      try {
+        const g = await api<Guardian>("/intelligence/guardian/assess", { method: "POST", body });
+        setAfford({ verdict: g.decision, checked_until: "", lowest_balance: g.projected?.lowest_balance ?? null, lowest_on: g.projected?.lowest_on ?? null, buffer: g.projected?.buffer ?? null, missing: g.missing_information || [], warnings: g.warnings || [] });
+      } catch {
+        const result = await api<Affordability>("/finance/affordability", { method: "POST", body });
+        setAfford(result);
+      }
     } catch (e) { setAffordError((e as Error).message); }
   }
 
@@ -182,7 +195,7 @@ function Shell() {
               <div className={card}><p className={label}>Balance (reported)</p><p className="mt-2 text-2xl font-extrabold">{balance.data ? money(balance.data.amount) : "Not set"}</p><p className="mt-1 text-xs text-[#515a70]">{balance.data ? `As of ${balance.data.as_of} • ${balance.data.verification_status}` : "Add a balance in Insights."}</p></div>
               <div className={card}><p className={label}>This month net</p><p className="mt-2 text-2xl font-extrabold">{money(monthNet)}</p><p className="mt-1 text-xs text-[#515a70]">{summary.data?.summary.missing.length ? `Missing: ${summary.data.summary.missing.join(", ")}` : "Based on your records."}</p></div>
               <div className={card}><p className={label}>Next commitment</p><p className="mt-2 text-lg font-extrabold">{nextCommitment ? nextCommitment.name : "None upcoming"}</p><p className="mt-1 text-xs text-[#515a70]">{nextCommitment ? `${money(nextCommitment.amount)} on ${nextCommitment.due}` : "No upcoming commitments found."}</p></div>
-              <div className={card}><p className={label}>Bank connection</p><p className="mt-2 text-lg font-extrabold">{banks.data?.find(b=>b.status==="CONNECTED") ? "Connected" : "Optional"}</p><p className="mt-1 text-xs text-[#515a70]">{banks.data?.find(b=>b.status==="CONNECTED")?.institution_name || "Use manual records or connect Mono when configured."}</p></div>
+              <div className={card}><p className={label}>Intelligence / bank</p><p className="mt-2 text-lg font-extrabold">{twin.data?.uncertainty?.confidence?.overall ? `Confidence: ${twin.data.uncertainty.confidence.overall}` : (banks.data?.find(b=>b.status==="CONNECTED") ? "Connected" : "Optional")}</p><p className="mt-1 text-xs text-[#515a70]">{banks.data?.find(b=>b.status==="CONNECTED")?.institution_name || (twin.data?.data_quality?.has_any_data ? "Twin is using available manual/platform data." : "Add records or connect a bank (optional).")}</p></div>
             </div>
 
             <div className="grid gap-4 lg:grid-cols-2">
@@ -301,6 +314,18 @@ function Shell() {
               </select>
               <input name="start_date" type="date" required aria-label="Start date" className="field" />
               <button className="btn btn-main sm:col-span-2">Save record</button>
+            </form>
+
+            <form onSubmit={async (e)=>{e.preventDefault(); setSimError(""); const f=new FormData(e.currentTarget); const amount=String(f.get("amount")||"").trim(); const name=String(f.get("name")||"Simulation"); try { const res = await api<Simulation>("/intelligence/simulation/run", {method:"POST", body:{ name, horizon_days:30, changes: amount ? [{type:"one_off_expense", name, amount, date: new Date().toISOString().slice(0,10)}] : [] }}); setSimResult(res);} catch(err){ setSimError((err as Error).message);} }} className={card}>
+              <h2 className="font-extrabold">Simulation (no real changes)</h2>
+              <p className="mt-1 text-sm text-[#515a70]">Runs the existing deterministic simulation engine on an in-memory copy of your records.</p>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                <input name="name" aria-label="Simulation name" placeholder="Scenario name" className="field" defaultValue="One-off expense impact" />
+                <input name="amount" type="number" min="1" step="0.01" aria-label="One-off expense amount" placeholder="One-off expense amount (optional)" className="field" />
+              </div>
+              <button className="btn btn-alt mt-3">Run simulation</button>
+              {simError ? <p role="alert" className="mt-3 text-sm text-red-700">{simError}</p> : null}
+              {simResult ? <div className="mt-3 rounded-xl bg-[#f7f7fb] p-3 text-sm"><p className="font-bold">{simResult.name}</p><p>Baseline net: {money(simResult.baseline.monthly_projection.net)} → Simulated net: {money(simResult.simulated.monthly_projection.net)}</p><p>Net delta: {money(simResult.comparison.monthly_net_delta)}</p><p className="text-[#515a70]">No real records were modified.</p></div> : null}
             </form>
 
             <div className={card}>
