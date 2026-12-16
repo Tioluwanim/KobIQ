@@ -74,6 +74,10 @@ backend/
 | Airtime, data and electricity | Disabled until bill contracts and operational funding are confirmed |
 | Refund completion, payouts and virtual accounts | Disabled or foundation-only |
 | AI/Twin/Guardian/simulation features | Not implemented; reserved for `intelligence/` |
+| Groq Copilot and conversation persistence | Implemented with safe fallback; live provider calls require `GROQ_API_KEY` |
+| Hugging Face inference adapters | Implemented with configurable model IDs; live calls require `HF_TOKEN` |
+| Mono webhook and pagination | Implemented; live merchant credentials/configuration required |
+| Novac virtual account endpoints | Implemented; merchant permissions and live settlement require verification |
 
 ## Setup
 

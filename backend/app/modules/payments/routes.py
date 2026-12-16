@@ -1,15 +1,22 @@
 """Stable KobIQ-owned payment API routes."""
 
+from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter
 from sqlalchemy import select
 
 from app.api.dependencies import SessionDep, SettingsDep
+from app.core.exceptions import AppError
 from app.modules.auth.dependencies import PrincipalDep
 from app.modules.payments import service
 from app.modules.payments.models import PaymentOrder
-from app.modules.payments.schemas import CheckoutView, CreatePaymentRequest, PaymentView
+from app.modules.payments.schemas import (
+    CheckoutView,
+    CreatePaymentRequest,
+    PaymentView,
+    VirtualAccountRequest,
+)
 from app.shared.idempotency import IdempotencyKey
 from app.shared.pagination import Limit, Offset, Page
 
@@ -50,6 +57,36 @@ async def create(
         metadata={},
     )
     return view(order)
+
+
+@router.get("/receiving/banks")
+async def receiving_banks(principal: PrincipalDep, settings: SettingsDep) -> dict[str, Any]:
+    adapter = service.adapter_for(settings)
+    return {"items": await adapter.virtual_account_banks("NGN")}
+
+
+@router.post("/receiving/accounts", status_code=201)
+async def create_receiving_account(
+    data: VirtualAccountRequest,
+    principal: PrincipalDep,
+    settings: SettingsDep,
+) -> dict[str, Any]:
+    adapter = service.adapter_for(settings)
+    if data.account_type not in {"reserved", "checkout"}:
+        raise AppError("account_type must be reserved or checkout")
+    reference = f"KOBIQ-{principal.user.id}"
+    result = await adapter.create_virtual_account(
+        reference=reference,
+        account_name=data.account_name,
+        bank_code=data.bank_code,
+        first_name=data.first_name,
+        last_name=data.last_name,
+        email=data.email,
+        account_type=data.account_type,
+        amount=data.amount,
+        expiry_in_minutes=data.expiry_in_minutes,
+    )
+    return result
 
 
 @router.get("")

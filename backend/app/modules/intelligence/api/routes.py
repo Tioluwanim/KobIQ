@@ -4,14 +4,17 @@ These endpoints expose deterministic Twin/Guardian/Simulation capabilities.
 They do not move money or mutate financial records.
 """
 
+import json
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query, status
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import SessionDep, SettingsDep
 from app.core.exceptions import AppError, NotFoundError
@@ -20,9 +23,14 @@ from app.modules.bank_connections.models import BankConnection
 from app.modules.financial_profiles import service as profile_service
 from app.modules.intelligence.guardian import events as guardian_events
 from app.modules.intelligence.guardian.service import assess_purchase
+from app.modules.intelligence.inference.llm import GroqChatService, LLMUnavailable
 from app.modules.intelligence.simulation import history as simulation_history
 from app.modules.intelligence.simulation.service import run_simulation
 from app.modules.intelligence.source_registry.registry import default_registry
+from app.modules.intelligence.storage.models import (
+    CopilotConversation,
+    CopilotMessage,
+)
 from app.modules.intelligence.twin.forecasting.service import forecast_platform_payments
 from app.modules.intelligence.twin.snapshots.service import (
     enqueue_refresh,
@@ -476,6 +484,255 @@ async def get_simulation_details(
 ) -> SimulationHistoryItem:
     simulation = await simulation_history.get_simulation(session, principal.user.id, simulation_id)
     return SimulationHistoryItem(**simulation_history.simulation_view(simulation))
+
+
+class CopilotRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=4000)
+    conversation_id: UUID | None = None
+    stream: bool = False
+
+
+class CopilotMessageView(BaseModel):
+    id: UUID
+    role: str
+    content: str
+    model: str | None
+    provider: str
+    usage: dict[str, Any]
+    created_at: datetime
+
+
+class CopilotConversationView(BaseModel):
+    id: UUID
+    title: str
+    created_at: datetime
+    updated_at: datetime
+    messages: list[CopilotMessageView] = []
+
+
+async def _copilot_context(session: SessionDep, user_id: UUID) -> str:
+    twin = await build_twin_snapshot(session, user_id)
+    quality = twin["data_quality"]
+    return (
+        "You are KobIQ Copilot. Explain only the supplied deterministic financial context. "
+        "Never promise, authorize, move, or verify money. "
+        f"Currency: NGN. Data quality: {quality}. "
+        f"Twin provenance: {twin['provenance']}."
+    )
+
+
+async def _get_conversation(
+    session: AsyncSession,
+    user_id: UUID,
+    conversation_id: UUID | None,
+) -> CopilotConversation:
+    if conversation_id is not None:
+        conversation = await session.scalar(
+            select(CopilotConversation).where(
+                CopilotConversation.id == conversation_id,
+                CopilotConversation.user_id == user_id,
+            )
+        )
+        if conversation is None:
+            raise NotFoundError("Copilot conversation not found")
+        return conversation
+    conversation = CopilotConversation(user_id=user_id, title="KobIQ financial conversation")
+    session.add(conversation)
+    await session.flush()
+    return conversation
+
+
+@router.post("/copilot/chat")
+async def copilot_chat(
+    data: CopilotRequest,
+    principal: PrincipalDep,
+    session: SessionDep,
+    settings: SettingsDep,
+) -> dict[str, Any]:
+    conversation = await _get_conversation(session, principal.user.id, data.conversation_id)
+    system_context = await _copilot_context(session, principal.user.id)
+    previous = list(
+        await session.scalars(
+            select(CopilotMessage)
+            .where(CopilotMessage.conversation_id == conversation.id)
+            .order_by(CopilotMessage.created_at.desc())
+            .limit(10)
+        )
+    )
+    previous.reverse()
+    messages = [{"role": "system", "content": system_context}]
+    messages.extend(
+        {"role": message.role, "content": message.content}
+        for message in previous
+        if message.role in {"user", "assistant"}
+    )
+    messages.append({"role": "user", "content": data.message})
+
+    session.add(
+        CopilotMessage(
+            conversation_id=conversation.id,
+            role="user",
+            content=data.message,
+            provider="groq",
+            usage_json={},
+        )
+    )
+    await session.flush()
+
+    service = GroqChatService(settings)
+    try:
+        body = await service.chat(messages)
+        choice = (body.get("choices") or [{}])[0]
+        content = ((choice.get("message") or {}).get("content") or "").strip()
+        if not content:
+            raise LLMUnavailable("Groq returned no answer")
+    except LLMUnavailable:
+        content = (
+            "AI explanation is temporarily unavailable. The deterministic KobIQ figures "
+            "and their source information remain available in the Twin and Guardian views."
+        )
+        body = {}
+    usage = body.get("usage") if isinstance(body.get("usage"), dict) else {}
+    session.add(
+        CopilotMessage(
+            conversation_id=conversation.id,
+            role="assistant",
+            content=content,
+            model=settings.groq_model,
+            provider="groq",
+            usage_json=usage,
+        )
+    )
+    await session.commit()
+    return {
+        "conversation_id": str(conversation.id),
+        "message": content,
+        "model": settings.groq_model,
+        "provider": "groq",
+        "usage": usage,
+        "fallback": isinstance(body, dict) and not body,
+    }
+
+
+@router.post("/copilot/chat/stream")
+async def copilot_chat_stream(
+    data: CopilotRequest,
+    principal: PrincipalDep,
+    session: SessionDep,
+    settings: SettingsDep,
+):
+    conversation = await _get_conversation(session, principal.user.id, data.conversation_id)
+    system_context = await _copilot_context(session, principal.user.id)
+    previous = list(
+        await session.scalars(
+            select(CopilotMessage)
+            .where(CopilotMessage.conversation_id == conversation.id)
+            .order_by(CopilotMessage.created_at.desc())
+            .limit(10)
+        )
+    )
+    previous.reverse()
+    messages = [{"role": "system", "content": system_context}]
+    messages.extend(
+        {"role": message.role, "content": message.content}
+        for message in previous
+        if message.role in {"user", "assistant"}
+    )
+    messages.append({"role": "user", "content": data.message})
+    session.add(
+        CopilotMessage(
+            conversation_id=conversation.id,
+            role="user",
+            content=data.message,
+            provider="groq",
+            usage_json={},
+        )
+    )
+    await session.commit()
+    service = GroqChatService(settings)
+
+    async def events():
+        yield f"data: {{\"conversation_id\":\"{conversation.id}\"}}\n\n"
+        answer_parts: list[str] = []
+        try:
+            async for chunk in service.stream(messages):
+                answer_parts.append(chunk)
+                yield f"data: {json.dumps({'delta': chunk})}\n\n"
+        except LLMUnavailable:
+            answer = (
+                "AI explanation is temporarily unavailable. Deterministic KobIQ figures "
+                "remain available in the Twin and Guardian views."
+            )
+            answer_parts = [answer]
+            yield f"data: {json.dumps({'delta': answer})}\n\n"
+        if answer_parts:
+            session.add(
+                CopilotMessage(
+                    conversation_id=conversation.id,
+                    role="assistant",
+                    content="".join(answer_parts),
+                    model=settings.groq_model,
+                    provider="groq",
+                    usage_json={},
+                )
+            )
+            await session.commit()
+        yield "data: [DONE]\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream")
+
+
+@router.get("/copilot/conversations")
+async def list_copilot_conversations(
+    principal: PrincipalDep,
+    session: SessionDep,
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    total = await session.scalar(
+        select(func.count())
+        .select_from(CopilotConversation)
+        .where(CopilotConversation.user_id == principal.user.id)
+    )
+    conversations = list(
+        await session.scalars(
+            select(CopilotConversation)
+            .where(CopilotConversation.user_id == principal.user.id)
+            .order_by(CopilotConversation.updated_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+    )
+    items: list[dict[str, Any]] = []
+    for conversation in conversations:
+        messages = list(
+            await session.scalars(
+                select(CopilotMessage)
+                .where(CopilotMessage.conversation_id == conversation.id)
+                .order_by(CopilotMessage.created_at.asc())
+            )
+        )
+        items.append(
+            {
+                "id": str(conversation.id),
+                "title": conversation.title,
+                "created_at": conversation.created_at,
+                "updated_at": conversation.updated_at,
+                "messages": [
+                    {
+                        "id": str(message.id),
+                        "role": message.role,
+                        "content": message.content,
+                        "model": message.model,
+                        "provider": message.provider,
+                        "usage": message.usage_json,
+                        "created_at": message.created_at,
+                    }
+                    for message in messages
+                ],
+            }
+        )
+    return {"items": items, "total": total or 0, "limit": limit, "offset": offset}
 
 
 @router.get("/health")

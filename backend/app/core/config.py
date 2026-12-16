@@ -88,6 +88,20 @@ class Settings(BaseSettings):
     mono_environment: Literal["test", "live"] = "test"
     mono_timeout_seconds: float = Field(default=30, gt=0, le=120)
 
+    groq_api_key: SecretStr | None = None
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    groq_model: str = "openai/gpt-oss-20b"
+    groq_timeout_seconds: float = Field(default=30, gt=0, le=120)
+
+    hf_token: SecretStr | None = None
+    hf_model_embedding: str | None = None
+    hf_model_classification: str | None = None
+    hf_model_ranking: str | None = None
+    hf_base_url: str = "https://router.huggingface.co"
+    hf_timeout_seconds: float = Field(default=30, gt=0, le=120)
+
+    encryption_key: SecretStr | None = None
+
     forwarded_allow_ips: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["127.0.0.1"]
     )

@@ -33,3 +33,14 @@ class CreatePaymentRequest(Request):
     amount: Amount
     description: str
     order_type: str = "general"
+
+
+class VirtualAccountRequest(Request):
+    bank_code: str
+    account_name: str
+    first_name: str
+    last_name: str
+    email: str
+    amount: Amount | None = None
+    account_type: str = "reserved"
+    expiry_in_minutes: int | None = None

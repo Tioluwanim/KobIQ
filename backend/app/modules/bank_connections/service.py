@@ -90,44 +90,61 @@ async def _sync_transactions_for_account(
 ) -> int:
     if not conn.provider_account_id:
         return 0
-    payload = await client.get_transactions(conn.provider_account_id, page=1)
-    items = []
-    if isinstance(payload.get("data"), list):
-        items = payload["data"]
-    elif isinstance(payload.get("data"), dict) and isinstance(payload["data"].get("data"), list):
-        items = payload["data"]["data"]
     imported = 0
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-        norm = normalize_transaction(item, account_currency=account.currency)
-        if norm is None:
-            continue
-        exists = await session.scalar(
-            select(BankTransaction.id).where(
-                BankTransaction.bank_account_id == account.id,
-                BankTransaction.provider_transaction_id == norm.provider_transaction_id,
-            )
+    page = 1
+    limit = 50
+    while True:
+        payload = await client.get_transactions(
+            conn.provider_account_id,
+            page=page,
+            limit=limit,
         )
-        if exists:
-            continue
-        session.add(
-            BankTransaction(
-                bank_account_id=account.id,
-                provider_transaction_id=norm.provider_transaction_id,
-                amount=norm.amount,
-                currency=norm.currency,
-                direction=norm.direction,
-                narration=norm.narration,
-                transaction_at=norm.transaction_at,
-                posted_at=norm.posted_at,
-                category=norm.category,
-                balance_after=norm.balance_after,
-                source="MONO",
-                raw_metadata=norm.raw_metadata,
+        items = []
+        if isinstance(payload.get("data"), list):
+            items = payload["data"]
+        elif isinstance(payload.get("data"), dict):
+            nested = payload["data"].get("data")
+            if isinstance(nested, list):
+                items = nested
+        if not items:
+            break
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            norm = normalize_transaction(item, account_currency=account.currency)
+            if norm is None:
+                continue
+            exists = await session.scalar(
+                select(BankTransaction.id).where(
+                    BankTransaction.bank_account_id == account.id,
+                    BankTransaction.provider_transaction_id == norm.provider_transaction_id,
+                )
             )
-        )
-        imported += 1
+            if exists:
+                continue
+            session.add(
+                BankTransaction(
+                    bank_account_id=account.id,
+                    provider_transaction_id=norm.provider_transaction_id,
+                    amount=norm.amount,
+                    currency=norm.currency,
+                    direction=norm.direction,
+                    narration=norm.narration,
+                    transaction_at=norm.transaction_at,
+                    posted_at=norm.posted_at,
+                    category=norm.category,
+                    balance_after=norm.balance_after,
+                    source="MONO",
+                    raw_metadata=norm.raw_metadata,
+                )
+            )
+            imported += 1
+        if len(items) < limit:
+            break
+        page += 1
+        if page > 100:
+            conn.failure_reason = "Mono sync stopped after 100 pages; retry required"
+            break
     return imported
 
 

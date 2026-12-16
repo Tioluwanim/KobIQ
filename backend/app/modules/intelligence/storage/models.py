@@ -207,3 +207,33 @@ class IntelligenceSimulationRun(UUIDPrimaryKeyMixin, Base):
     request: Mapped[dict[str, object]] = mapped_column(JSONB)
     result: Mapped[dict[str, object]] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class CopilotConversation(UUIDPrimaryKeyMixin, Base):
+    __tablename__ = "copilot_conversations"
+    __table_args__ = (Index("ix_copilot_conversations_user_created", "user_id", "created_at"),)
+
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(120), default="New conversation")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class CopilotMessage(UUIDPrimaryKeyMixin, Base):
+    __tablename__ = "copilot_messages"
+    __table_args__ = (
+        CheckConstraint("role IN ('user', 'assistant', 'system')", name="copilot_role_valid"),
+        Index("ix_copilot_messages_conversation_created", "conversation_id", "created_at"),
+    )
+
+    conversation_id: Mapped[UUID] = mapped_column(
+        ForeignKey("copilot_conversations.id", ondelete="CASCADE"), index=True
+    )
+    role: Mapped[str] = mapped_column(String(16))
+    content: Mapped[str] = mapped_column(Text)
+    model: Mapped[str | None] = mapped_column(String(96))
+    provider: Mapped[str] = mapped_column(String(32), default="groq")
+    usage_json: Mapped[dict[str, object]] = mapped_column("usage", JSONB, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

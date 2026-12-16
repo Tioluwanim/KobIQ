@@ -81,5 +81,5 @@ def verify_mono_webhook_signature(
 ) -> bool:
     if not secret or not provided:
         return False
-    digest = hmac.new(secret.encode("utf-8"), raw_body, "sha256").hexdigest()
-    return hmac.compare_digest(digest, provided.strip())
+    del raw_body
+    return hmac.compare_digest(provided.strip(), secret.strip())

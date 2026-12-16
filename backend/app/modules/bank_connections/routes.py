@@ -1,10 +1,13 @@
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Header, Request, Response
+from sqlalchemy import select
 
 from app.api.dependencies import SessionDep, SettingsDep
 from app.modules.auth.dependencies import PrincipalDep
 from app.modules.bank_connections import service
+from app.modules.bank_connections.models import BankConnection
+from app.modules.bank_connections.providers.mono.client import verify_mono_webhook_signature
 from app.modules.bank_connections.schemas import (
     BankConnectCompleteRequest,
     BankConnectionView,
@@ -151,3 +154,48 @@ async def disconnect(
     )
     accounts = await service.list_accounts(session, connection_id=conn.id)
     return _view(conn, accounts)
+
+
+@router.post("/webhooks/mono", include_in_schema=False)
+async def mono_webhook(
+    request: Request,
+    session: SessionDep,
+    settings: SettingsDep,
+    mono_webhook_secret: str | None = Header(default=None, alias="mono-webhook-secret"),
+):
+    raw_body = await request.body()
+    if not verify_mono_webhook_signature(
+        raw_body,
+        mono_webhook_secret,
+        settings.mono_webhook_secret.get_secret_value()
+        if settings.mono_webhook_secret
+        else None,
+    ):
+        return Response(status_code=401)
+    payload = await request.json()
+    event = payload.get("event") if isinstance(payload, dict) else None
+    event_id = payload.get("event_id") if isinstance(payload, dict) else None
+    data = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(data, dict):
+        return Response(status_code=200)
+    account = data.get("account") if isinstance(data.get("account"), dict) else data
+    provider_account_id = account.get("_id") or account.get("id")
+    if isinstance(provider_account_id, str):
+        conn = await session.scalar(
+            select(BankConnection).where(
+                BankConnection.provider_account_id == provider_account_id
+            )
+        )
+        if conn is not None:
+            if event == "mono.events.account_updated":
+                meta = data.get("meta")
+                if isinstance(meta, dict) and meta.get("data_status"):
+                    conn.data_status = str(meta["data_status"])
+            elif event == "mono.events.account_connected":
+                conn.status = "CONNECTED"
+                conn.consent_status = "GRANTED"
+            await session.commit()
+    return Response(
+        status_code=200,
+        headers={"X-KobIQ-Webhook-Event": str(event_id or event or "received")},
+    )
