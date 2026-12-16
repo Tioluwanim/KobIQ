@@ -3,7 +3,7 @@ import { LogOut } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { secondaryNav } from "@/components/shell/nav";
-import { Button, ButtonLink, Card, SectionHeading, Sheet } from "@/components/ui";
+import { Input, Button, ButtonLink, Card, SectionHeading, Sheet } from "@/components/ui";
 import { api, clearSession } from "@/lib/api";
 import { signOut } from "@/lib/auth/auth-service";
 import { CookiePreferencesCard } from "@/components/consent/cookie-preferences";
@@ -11,7 +11,8 @@ import { useMe } from "@/lib/queries";
 import { useRun } from "@/lib/use-run";
 
 export default function SettingsPage() {
-  const me = useMe().data;
+  const profile = useMe();
+  const me = profile.data;
   const { run, busy } = useRun();
   const [confirmAll, setConfirmAll] = useState(false);
   const leave = () => window.location.assign("/login"); // full reload also drops in-memory cached data
@@ -40,6 +41,42 @@ export default function SettingsPage() {
       </Card>
 
       <CookiePreferencesCard />
+      {me && <Card>
+        <SectionHeading title="Personal details" />
+        <form className="grid gap-3 sm:grid-cols-2" onSubmit={async e => {
+          e.preventDefault();
+          const body = Object.fromEntries(new FormData(e.currentTarget));
+          if (await run(() => api('/users/me', {method: 'PATCH', body}), 'Profile updated')) void profile.refetch();
+        }}>
+          <Input required label="First name" name="first_name" defaultValue={me.first_name} autoComplete="given-name" />
+          <Input required label="Last name" name="last_name" defaultValue={me.last_name} autoComplete="family-name" />
+          <Input required label="Phone number" name="phone_number" defaultValue={me.phone_number} type="tel" autoComplete="tel" />
+          <Button type="submit" loading={busy}>Save profile</Button>
+        </form>
+      </Card>}
+      <Card>
+        <SectionHeading title="Change password" description="For password accounts. Sign in again after changing your password." />
+        <form className="grid gap-3" onSubmit={async e => {
+          e.preventDefault();
+          const data = new FormData(e.currentTarget);
+          await run(async () => {
+            const new_password = data.get('new_password');
+            if (new_password !== data.get('confirm')) throw new Error('New passwords do not match.');
+            await api('/auth/password/change', {current_password: data.get('current_password'), new_password});
+            clearSession();
+            leave();
+          });
+        }}>
+          <Input required label="Current password" name="current_password" type="password" autoComplete="current-password" />
+          <Input required minLength={10} maxLength={128} label="New password (10–128 characters)" name="new_password" type="password" autoComplete="new-password" />
+          <Input required label="Confirm new password" name="confirm" type="password" autoComplete="new-password" />
+          <Button type="submit" loading={busy}>Change password</Button>
+        </form>
+      </Card>
+      <nav aria-label="Account links" className="flex flex-wrap gap-4 text-sm font-semibold text-[var(--brand)]">
+        <Link href="/app/banks">Manage bank connections</Link>
+        <Link href="/privacy">Privacy (draft)</Link><Link href="/terms">Terms (draft)</Link>
+      </nav>
 
       <Card>
         <SectionHeading title="Sign out" />

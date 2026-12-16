@@ -196,3 +196,38 @@ test('Mono close after callback cannot mask a failed completion', async () => {
   await screen.findByText(/Connection not confirmed/);
   expect(screen.queryByText(/Bank connected\./)).toBeNull();
 });
+
+import { Receiving } from '../src/app/app/pay/receiving';
+import Opportunities from '../src/app/app/opportunities/page';
+import Twin from '../src/app/app/twin/page';
+import Guardian from '../src/app/app/protect/page';
+
+test('unsupported receiving bank responses do not enable account creation', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({items: [{}]}));
+  render(wrap(<Receiving />));
+  await screen.findByText('No supported receiving banks available.');
+  expect(screen.queryByText('Request account')).toBeNull();
+});
+test('recommendations unwrap ranked opportunities and link to the real listing', async () => {
+  vi.stubGlobal('fetch', async (url: string) => Response.json({items: url.endsWith('recommendations') ? [{opportunity: {id:'grant', title:'Study grant',category:'scholarship_grant',is_open:true}}] : []}));
+  render(wrap(<Opportunities />));
+  fireEvent.click(screen.getByText('Recommended'));
+  expect((await screen.findByText('Study grant')).closest('a')?.getAttribute('href')).toBe('/app/opportunities/grant');
+});
+test('Twin explains missing financial data', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ data_quality: {has_any_data: false}, items: [] }));
+  render(wrap(<Twin />));
+  await screen.findByText('Nothing to model yet');
+});
+test('Guardian presents a high risk assessment for review, not as fraud', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({items:[{id:'a',classification:'HIGH_RISK',assessed_at:'2026-01-01',result:{suggested_next_step:'Review this debit'}}]}));
+  render(wrap(<Guardian />));
+  await screen.findByText('Unusual activity');
+  expect(screen.getByText(/Review this debit/)).toBeDefined();
+});
+test('completed plans retain history but cannot accept new savings', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({items:[{id:'p', status:'COMPLETED', name:'Rent', target_amount:'100',target_date:'2026-01-01',progress:{percent_recorded:'100',total_recorded:'100',remaining:'0',payment_confirmed:'0',days_left:0}}]}));
+  render(wrap(<PlansPage />));
+  await screen.findByText('Contribution history');
+  expect(screen.queryByText('Record saving')).toBeNull();
+});

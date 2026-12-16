@@ -1,4 +1,5 @@
 "use client";
+import { GoalDetails } from "./goal-details";
 import { useState, type FormEvent } from "react";
 import { Amount, Button, Card, EmptyState, ErrorState, Input, ProgressBar, Select, SectionHeading, Sheet, Skeleton, StatusBadge } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -59,10 +60,11 @@ export default function PlansPage() {
                   <Button variant="danger" onClick={() => setCancelling(p.id)}>Cancel goal</Button>
                 </div>
               ) : null}
-              <form onSubmit={(e) => void contribute(p.id, e)} className="mt-3 flex flex-wrap items-end gap-2">
+              <GoalDetails plan={p} />
+              {p.status === "ACTIVE" && <form onSubmit={(e) => void contribute(p.id, e)} className="mt-3 flex flex-wrap items-end gap-2">
                 <Input label="Amount you saved (NGN)" name="amount" type="number" inputMode="decimal" min="1" step="0.01" required className="min-w-40 flex-1" />
                 <Button type="submit" variant="alt" loading={busy}>Record saving</Button>
-              </form>
+              </form>}
             </Card></li>
           ))}</ul>
         ) : <EmptyState title="No savings goals yet" description="Create one above to start tracking progress." />}

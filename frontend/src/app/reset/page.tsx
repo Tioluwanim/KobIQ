@@ -42,7 +42,7 @@ export default function Reset() {
     <main className="mx-auto max-w-md px-5 py-16">
       <h1 className="text-3xl font-extrabold">Reset your password</h1>
       <form onSubmit={submit} className="mt-6 space-y-3">
-        <input name="email" type="email" required aria-label="Email" placeholder="Email" className="field" />
+        {!sent && <input name="email" type="email" required aria-label="Email" placeholder="Email" className="field" />}
         {sent && (
           <>
             {!token && <input name="token" required minLength={20} aria-label="Reset token" placeholder="Reset token from email" className="field" />}

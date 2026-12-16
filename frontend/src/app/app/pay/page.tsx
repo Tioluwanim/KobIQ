@@ -1,4 +1,5 @@
 "use client";
+import { Receiving } from "./receiving";
 import { ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
@@ -48,6 +49,7 @@ export default function PayPage() {
         <h1 className="text-2xl font-extrabold text-[var(--ink)] sm:text-3xl">Pay</h1>
         <p className="mt-1 text-sm text-[var(--muted)]">Pay through KobIQ&apos;s payment partner, Novac. KobIQ isn&apos;t a bank and there&apos;s no wallet to fund. You pay directly at checkout.</p>
       </header>
+      {process.env.NEXT_PUBLIC_NOVAC_RECEIVING_ENABLED === "true" && <Receiving />}
 
       {checkout ? (
         <Card aria-live="polite">

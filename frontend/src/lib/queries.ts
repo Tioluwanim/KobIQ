@@ -7,8 +7,11 @@ import type {
 
 export const useMe = () => useQuery({ queryKey: ["me"], queryFn: () => api<Me>("/users/me"), retry: false });
 export const usePlans = () => useQuery({ queryKey: ["plans"], queryFn: () => api<Page<Plan>>("/savings/plans") });
-export const useOpportunities = (q: string) =>
-  useQuery({ queryKey: ["opportunities", q], queryFn: () => api<Page<Opportunity>>(`/opportunities?q=${encodeURIComponent(q)}`) });
+export function useOpportunities(q: string, category = '', free = false, closed = false, offset = 0) {
+  const params = new URLSearchParams({ q, free_only: String(free), include_closed: String(closed), offset: String(offset), limit: '20' });
+  if (category) params.set('category', category);
+  return useQuery({ queryKey: ['opportunities', params.toString()], queryFn: () => api<Page<Opportunity>>(`/opportunities?${params}`) });
+}
 export const useActivity = () => useQuery({ queryKey: ["activity"], queryFn: () => api<Page<Activity>>("/activity") });
 export const useRecords = () => useQuery({ queryKey: ["records"], queryFn: () => api<Page<FinanceRecord>>("/finance/records") });
 export const useBalance = () => useQuery({ queryKey: ["balance"], queryFn: () => api<Balance>("/finance/balance") });
@@ -42,4 +45,8 @@ export const useForecast = () => useQuery({ queryKey: ["forecast"], queryFn: () 
 export const useTwinHistory = () => useQuery({ queryKey: ["twin-history"], queryFn: () => api<Page<SnapshotItem>>("/intelligence/twin/history?limit=5") });
 export const useGuardianHistory = () => useQuery({ queryKey: ["guardian-history"], queryFn: () => api<Page<GuardianAssessment>>("/intelligence/guardian/assessments?limit=10") });
 export const useSimulationHistory = () => useQuery({ queryKey: ["simulation-history"], queryFn: () => api<Page<SimulationItem>>("/intelligence/simulations?limit=5") });
-export const useRecommended = () => useQuery({ queryKey: ["recommended"], queryFn: () => api<Page<Opportunity>>("/opportunities/recommendations") });
+export const useRecommended = () => useQuery({
+  queryKey: ['recommended'],
+  queryFn: () => api<Page<{ opportunity: Opportunity }>>('/opportunities/recommendations'),
+  select: page => ({ ...page, items: page.items.map(item => item.opportunity) }),
+});

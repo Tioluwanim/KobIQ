@@ -105,6 +105,7 @@ export default function TwinPage() {
                 )}
             </Card>
 
+            {history.isError && <ErrorState message={history.error.message} onRetry={() => void history.refetch()} />}
             {history.data?.items.length ? (
               <Card>
                 <SectionHeading title="Recent snapshots" />

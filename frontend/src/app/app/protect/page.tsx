@@ -2,7 +2,7 @@
 import { ShieldCheck } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Amount, Button, Card, EmptyState, Input, SectionHeading, Skeleton, StatusBadge } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, errorStatus } from "@/lib/api";
 import { dateTimeLabel, humanize } from "@/lib/labels";
 import { useGuardianHistory } from "@/lib/queries";
 import { useQueryClient } from "@tanstack/react-query";
@@ -19,12 +19,14 @@ export default function ProtectPage() {
   async function check(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
+    setResult(null);
     const body = { amount: f.get("amount"), purchase_date: f.get("purchase_date") || undefined };
     await run(async () => {
       try {
         const g = await api<Guardian>("/intelligence/guardian/assess", { method: "POST", body });
         setResult({ verdict: g.decision, checked_until: "", lowest_balance: g.projected?.lowest_balance ?? null, lowest_on: g.projected?.lowest_on ?? null, buffer: g.projected?.buffer ?? null, missing: g.missing_information || [], warnings: [...(g.reasons || []), ...(g.warnings || [])] });
-      } catch {
+      } catch (error) {
+        if (errorStatus(error) !== 404) throw error;
         setResult(await api<Affordability>("/finance/affordability", { method: "POST", body }));
       }
     });
