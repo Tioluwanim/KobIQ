@@ -85,6 +85,7 @@ function stubApi(redirect: string) {
     const method = init?.method ?? "GET"; const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ url: String(url), method, body });
     const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status });
+    if (String(url).endsWith("/payments/capabilities")) return json({ checkout_configured: true, environment: "test" });
     if (String(url).endsWith("/payments") && method === "GET") return json({ items: [], total: 0, limit: 20, offset: 0 });
     if (String(url).endsWith("/payments") && method === "POST") return json({ id: "11111111-1111-4111-8111-111111111111", amount: "1500.00", currency: "NGN", description: "Hostel fee", status: "CREATED" }, 201);
     if (String(url).endsWith("/initiate")) return json({ order_id: "11111111-1111-4111-8111-111111111111", transaction_reference: "T1", redirect_url: redirect, status: "PENDING" });
@@ -93,7 +94,7 @@ function stubApi(redirect: string) {
   return calls;
 }
 async function submitPayment() {
-  fireEvent.change(screen.getByLabelText("What is this for?"), { target: { value: "Hostel fee" } });
+  fireEvent.change(await screen.findByLabelText("What is this for?"), { target: { value: "Hostel fee" } });
   fireEvent.change(screen.getByLabelText("Amount (NGN)"), { target: { value: "1500" } });
   fireEvent.click(screen.getByRole("button", { name: "Review and continue" }));
 }
@@ -151,4 +152,83 @@ test("savings: create sends only fields the backend accepts", async () => {
   await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
   const post = calls.find((c) => c.method === "POST")!;
   expect(Object.keys(post.body!).sort()).toEqual(["cadence", "name", "planned_amount", "target_amount", "target_date"]);
+});
+
+import PaymentComplete from '../src/app/app/payments/complete/page';
+import BanksPage from '../src/app/app/banks/page';
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams('reference=abc&status=SUCCEEDED'),
+}));
+
+const order = { id: 'order', amount: '1500', description: 'Fees', customer_reference: 'internal', updated_at: '2026-01-01' };
+test('redirect status never overrides the server verification result', async () => {
+  const fetcher = vi.fn(async (url: string) => Response.json({
+    ...order, provider_reference: 'abc', status: url.endsWith('/verify') ? 'FAILED' : 'PENDING',
+  }));
+  vi.stubGlobal('fetch', fetcher);
+  render(wrap(<PaymentComplete />));
+  await screen.findByText('Failed');
+  expect(screen.queryByText('Payment confirmed')).toBeNull();
+  expect(fetcher).toHaveBeenCalledWith(expect.stringContaining('/payments/order/verify'), expect.objectContaining({method: 'POST'}));
+});
+
+test('orders without checkout references display without calling verification', async () => {
+  const fetcher = vi.fn(async () => Response.json({...order, status: 'CREATED', provider_reference: null}));
+  vi.stubGlobal('fetch', fetcher);
+  render(wrap(<PaymentComplete />));
+  await screen.findByText('Created');
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+test('Mono close after callback cannot mask a failed completion', async () => {
+  vi.stubGlobal('MonoConnect', class {
+    constructor(private options: {onSuccess: (r: {code: string}) => void; onClose: () => void}) {}
+    setup() {}
+    open() { this.options.onSuccess({code: 'test'}); this.options.onClose(); }
+  });
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.endsWith('/start')) return Response.json({connection_id: 'test', widget_enabled: true, public_key: 'test'});
+    if (url.endsWith('/complete')) return Response.json({detail: 'Provider unavailable'}, {status: 503});
+    return Response.json([]);
+  });
+  render(wrap(<BanksPage />));
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByRole('button', {name: 'Connect a bank'}));
+  await screen.findByText(/Connection not confirmed/);
+  expect(screen.queryByText(/Bank connected\./)).toBeNull();
+});
+
+import { Receiving } from '../src/app/app/pay/receiving';
+import Opportunities from '../src/app/app/opportunities/page';
+import Twin from '../src/app/app/twin/page';
+import Guardian from '../src/app/app/protect/page';
+
+test('unsupported receiving bank responses do not enable account creation', async () => {
+  vi.stubGlobal('fetch', async (url: string) => Response.json(url.endsWith('/receiving/account') ? {enabled:true,account:null} : {items: [{}]}));
+  render(wrap(<Receiving />));
+  await screen.findByText('No supported receiving banks available.');
+  expect(screen.queryByText('Request account')).toBeNull();
+});
+test('recommendations unwrap ranked opportunities and link to the real listing', async () => {
+  vi.stubGlobal('fetch', async (url: string) => Response.json({items: url.endsWith('recommendations') ? [{opportunity: {id:'grant', title:'Study grant',category:'scholarship_grant',is_open:true}}] : []}));
+  render(wrap(<Opportunities />));
+  fireEvent.click(screen.getByText('Recommended'));
+  expect((await screen.findByText('Study grant')).closest('a')?.getAttribute('href')).toBe('/app/opportunities/grant');
+});
+test('Twin explains missing financial data', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ data_quality: {has_any_data: false}, items: [] }));
+  render(wrap(<Twin />));
+  await screen.findByText('Nothing to model yet');
+});
+test('Guardian presents a high risk assessment for review, not as fraud', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({items:[{id:'a',classification:'HIGH_RISK',assessed_at:'2026-01-01',result:{suggested_next_step:'Review this debit'}}]}));
+  render(wrap(<Guardian />));
+  await screen.findByText('Unusual activity');
+  expect(screen.getByText(/Review this debit/)).toBeDefined();
+});
+test('completed plans retain history but cannot accept new savings', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({items:[{id:'p', status:'COMPLETED', name:'Rent', target_amount:'100',target_date:'2026-01-01',progress:{percent_recorded:'100',total_recorded:'100',remaining:'0',payment_confirmed:'0',days_left:0}}]}));
+  render(wrap(<PlansPage />));
+  await screen.findByText('Contribution history');
+  expect(screen.queryByText('Record saving')).toBeNull();
 });

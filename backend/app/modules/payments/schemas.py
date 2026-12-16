@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.modules.auth.schemas import Request
 from app.shared.money import Amount
@@ -31,8 +31,8 @@ class CheckoutView(BaseModel):
 
 class CreatePaymentRequest(Request):
     amount: Amount
-    description: str
-    order_type: str = "general"
+    description: str = Field(min_length=1, max_length=200)
+    order_type: str = Field(default="general", min_length=1, max_length=32)
 
 
 class VirtualAccountRequest(Request):

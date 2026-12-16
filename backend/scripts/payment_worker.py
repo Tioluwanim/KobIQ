@@ -6,9 +6,12 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.infrastructure.database.session import create_engine, create_session_factory
+from app.modules.intelligence.guardian.events import assess_event
+from app.modules.intelligence.storage.models import IntelligenceFinancialEvent
 from app.modules.intelligence.twin.snapshots.service import (
     REFRESH_JOB_TYPE,
     run_refresh_job,
@@ -24,6 +27,23 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
+async def refresh_insights(session: AsyncSession, job: DurableJob) -> None:
+    user_id = UUID(str(job.payload["user_id"]))
+    job_result = await run_refresh_job(session, user_id, job_id=job.id)
+    if job.payload.get("order_id"):
+        event_id = await session.scalar(
+            select(IntelligenceFinancialEvent.id).where(
+                IntelligenceFinancialEvent.user_id == user_id,
+                IntelligenceFinancialEvent.source_id == "platform.payments",
+                IntelligenceFinancialEvent.source_record_id == job.payload["order_id"],
+                IntelligenceFinancialEvent.status == "SUCCEEDED",
+            )
+        )
+        if event_id:
+            await assess_event(session, user_id, event_id)
+    job.payload = {**job.payload, "result": job_result}
+
+
 async def run_once() -> int:
     settings = get_settings()
     engine = create_engine(settings)
@@ -34,7 +54,7 @@ async def run_once() -> int:
             job = await session.scalar(
                 select(DurableJob)
                 .where(
-                    DurableJob.status.in_(["PENDING", "FAILED"]),
+                    DurableJob.status.in_(["PENDING", "FAILED", "RUNNING"]),
                     DurableJob.available_at <= _now(),
                     (DurableJob.locked_until.is_(None)) | (DurableJob.locked_until <= _now()),
                 )
@@ -55,18 +75,18 @@ async def run_once() -> int:
                     order_id = UUID(str(job.payload["order_id"]))
                     user_id = UUID(str(job.payload["user_id"]))
                     order = await service.verify_order(session, settings, user_id, order_id)
-                    if order.status == PaymentStatus.UNKNOWN:
+                    if order.status in {PaymentStatus.UNKNOWN, PaymentStatus.PENDING}:
                         raise RuntimeError("Payment verification unresolved")
                 elif job.job_type == REFRESH_JOB_TYPE:
-                    user_id = UUID(str(job.payload["user_id"]))
-                    job_result = await run_refresh_job(session, user_id, job_id=job.id)
-                    job.payload = {**job.payload, "result": job_result}
+                    await refresh_insights(session, job)
                 else:
                     raise RuntimeError("Unknown durable job type")
                 job.status = "COMPLETED"
                 job.locked_until = None
                 job.last_error = None
             except Exception as exc:
+                await session.rollback()
+                await session.refresh(job)
                 job.last_error = type(exc).__name__
                 if job.attempts >= job.max_attempts:
                     job.status = "DEAD_LETTER"

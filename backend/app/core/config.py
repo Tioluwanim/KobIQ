@@ -73,6 +73,7 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("NOVAC_PUBLIC_KEY", "NOVAC_TEST_KEY"),
     )
     novac_secret_key: SecretStr | None = None
+    novac_receiving_enabled: bool = False
     novac_base_url: str = "https://api.novacpayment.com"
     novac_environment: Literal["test", "live"] = "test"
     novac_webhook_allowed_ips: Annotated[list[str], NoDecode] = Field(
@@ -147,7 +148,7 @@ class Settings(BaseSettings):
             marker = "redis://"
             position = url.lower().find(marker)
             if position >= 0:
-                url = url[position:].strip().strip('"\'')
+                url = url[position:].strip().strip("\"'")
                 value = SecretStr(url)
         RedisDsn(url)
         return value

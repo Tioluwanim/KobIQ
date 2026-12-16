@@ -7,9 +7,15 @@ import type {
 
 export const useMe = () => useQuery({ queryKey: ["me"], queryFn: () => api<Me>("/users/me"), retry: false });
 export const usePlans = () => useQuery({ queryKey: ["plans"], queryFn: () => api<Page<Plan>>("/savings/plans") });
-export const useOpportunities = (q: string) =>
-  useQuery({ queryKey: ["opportunities", q], queryFn: () => api<Page<Opportunity>>(`/opportunities?q=${encodeURIComponent(q)}`) });
-export const useActivity = () => useQuery({ queryKey: ["activity"], queryFn: () => api<Page<Activity>>("/activity") });
+export function useOpportunities(q: string, category = '', free = false, closed = false, offset = 0) {
+  const params = new URLSearchParams({ q, free_only: String(free), include_closed: String(closed), offset: String(offset), limit: '20' });
+  if (category) params.set('category', category);
+  return useQuery({ queryKey: ['opportunities', params.toString()], queryFn: () => api<Page<Opportunity>>(`/opportunities?${params}`) });
+}
+export function useActivity(q = '', source = '', offset = 0) {
+  const params = new URLSearchParams({ q, source, offset: String(offset), limit: '25' });
+  return useQuery({ queryKey: ['activity', q, source, offset], queryFn: () => api<Page<Activity>>(`/activity?${params}`) });
+}
 export const useRecords = () => useQuery({ queryKey: ["records"], queryFn: () => api<Page<FinanceRecord>>("/finance/records") });
 export const useBalance = () => useQuery({ queryKey: ["balance"], queryFn: () => api<Balance>("/finance/balance") });
 export const usePreferences = () => useQuery({ queryKey: ["preferences"], queryFn: () => api<Preferences>("/finance/preferences") });
@@ -25,7 +31,11 @@ const FINANCE_KEYS = ["plans", "records", "balance", "preferences", "summary", "
 export function useRefreshAll() {
   const qc = useQueryClient();
   return (...keys: string[]) =>
-    Promise.all((keys.length ? keys : FINANCE_KEYS).map((k) => qc.invalidateQueries({ queryKey: [k] })));
+    Promise.all([...new Set([
+      ...(keys.length ? keys : FINANCE_KEYS),
+      'activity', 'twin', 'twin-history', 'forecast', 'guardian-history',
+      ...(keys.includes('plans') ? ['recommended', 'contributions'] : []),
+    ])].map((k) => qc.invalidateQueries({ queryKey: [k] })));
 }
 
 /** Generic mutation used for simple POST/PATCH/DELETE calls; callers decide what to toast. */
@@ -42,4 +52,8 @@ export const useForecast = () => useQuery({ queryKey: ["forecast"], queryFn: () 
 export const useTwinHistory = () => useQuery({ queryKey: ["twin-history"], queryFn: () => api<Page<SnapshotItem>>("/intelligence/twin/history?limit=5") });
 export const useGuardianHistory = () => useQuery({ queryKey: ["guardian-history"], queryFn: () => api<Page<GuardianAssessment>>("/intelligence/guardian/assessments?limit=10") });
 export const useSimulationHistory = () => useQuery({ queryKey: ["simulation-history"], queryFn: () => api<Page<SimulationItem>>("/intelligence/simulations?limit=5") });
-export const useRecommended = () => useQuery({ queryKey: ["recommended"], queryFn: () => api<Page<Opportunity>>("/opportunities/recommendations") });
+export const useRecommended = () => useQuery({
+  queryKey: ['recommended'],
+  queryFn: () => api<Page<{ opportunity: Opportunity; why_matched?: string[] }>>('/opportunities/recommendations'),
+  select: page => ({ ...page, items: page.items.map(item => ({ ...item.opportunity, why_matched: item.why_matched })) }),
+});

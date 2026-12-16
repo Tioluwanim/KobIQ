@@ -3,6 +3,7 @@ const base = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/
 type ApiOptions = {
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   body?: unknown;
+  stream?: boolean;
   headers?: Record<string, string>;
 };
 
@@ -30,7 +31,7 @@ export function clearSession() {
   }
 }
 
-async function request<T>(path: string, options: ApiOptions = {}): Promise<T> {
+async function request<T>(path: string, options: ApiOptions = {}, retry = true): Promise<T> {
   const token = accessToken();
   const res = await fetch(base + path, {
     method: options.method ?? (options.body === undefined ? "GET" : "POST"),
@@ -40,28 +41,23 @@ async function request<T>(path: string, options: ApiOptions = {}): Promise<T> {
       ...options.headers,
     },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    signal: AbortSignal.timeout(10000),
+    signal: AbortSignal.timeout(options.stream ? 90000 : path.startsWith("/bank-connections/") || path.startsWith("/payments/") ? 60000 : 10000),
   }).catch(() => {
     throw Object.assign(new Error("Can't reach KobIQ. Check your connection and try again."), { status: 0 });
   });
 
-  if (res.status === 401 && token && refreshToken()) {
-    const refreshed = await fetch(base + "/auth/refresh", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refresh_token: refreshToken() }),
-      signal: AbortSignal.timeout(10000),
-    }).catch(() => null);
-
-    if (refreshed?.ok) {
-      const pair = (await refreshed.json()) as { access_token: string; refresh_token: string };
-      sessionStorage.setItem("kobiq_access", pair.access_token);
-      sessionStorage.setItem("kobiq_refresh", pair.refresh_token);
-      return request<T>(path, options);
+  if (res.status === 401 && token && retry && token === accessToken() && refreshToken()) {
+    const refresh = refreshToken()!;
+    if (!rotation || rotation.token !== refresh) {
+      const promise = rotate(refresh).finally(() => {
+        if (rotation?.token === refresh) rotation = undefined;
+      });
+      rotation = { token: refresh, promise };
     }
-      clearSession();
+    const next = await rotation.promise;
+    if (next && next === accessToken()) return request<T>(path, options, false);
   }
-
+  if (res.ok && options.stream) return res.body as T;
   const data = res.status === 204 ? null : await res.json();
   if (!res.ok) {
     const detail = data?.detail;
@@ -85,4 +81,24 @@ export async function api<T>(path: string, bodyOrOptions?: unknown | ApiOptions)
     return request<T>(path, bodyOrOptions as ApiOptions);
   }
   return request<T>(path, { body: bodyOrOptions });
+}
+
+let rotation: { token: string; promise: Promise<string | undefined> } | undefined;
+
+async function rotate(refresh: string) {
+  const response = await fetch(base + "/auth/refresh", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refresh_token: refresh }),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) {
+    if ([400, 401, 403].includes(response.status) && refreshToken() === refresh) clearSession();
+    return;
+  }
+  const pair = await response.json();
+  if (refreshToken() !== refresh || !pair.access_token || !pair.refresh_token) return;
+  sessionStorage.setItem("kobiq_access", pair.access_token);
+  sessionStorage.setItem("kobiq_refresh", pair.refresh_token);
+  return pair.access_token as string;
 }

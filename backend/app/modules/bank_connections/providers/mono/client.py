@@ -8,6 +8,10 @@ import httpx
 from app.core.exceptions import ServiceUnavailableError
 
 
+class ReconnectRequired(ServiceUnavailableError):
+    pass
+
+
 class MonoClient:
     def __init__(self, *, secret_key: str, base_url: str, timeout: float):
         self.secret_key = secret_key
@@ -41,6 +45,10 @@ class MonoClient:
                 resp = await client.get(url, headers=self._headers())
         except httpx.HTTPError as exc:
             raise ServiceUnavailableError("Mono account details could not be retrieved") from exc
+        if resp.status_code in {404, 410}:
+            raise ReconnectRequired(
+                "Bank connection no longer available. Reconnect with fresh consent."
+            )
         if resp.status_code >= 400:
             raise ServiceUnavailableError("Mono account details are unavailable")
         data = resp.json()

@@ -22,6 +22,7 @@ from app.modules.financial_profiles.schemas import (
     RecordView,
 )
 from app.modules.intelligence.engine import Entry
+from app.modules.payments.jobs import refresh_job
 from app.modules.users.models import User
 from app.shared.money import quantize
 
@@ -87,6 +88,7 @@ async def create_record(session: AsyncSession, user: User, data: RecordCreate) -
         raise ConflictError(f"You can keep at most {MAX_RECORDS} records. Delete some first.")
     record = FinancialRecord(user_id=user.id, source="user", **data.model_dump())
     session.add(record)
+    session.add(refresh_job(user.id))
     await session.commit()
     await session.refresh(record)
     return record
@@ -147,6 +149,7 @@ async def update_record(
         setattr(record, field, value)
     if sent:
         record.confirmed_at = datetime.now(UTC)
+    session.add(refresh_job(user_id))
     await session.commit()
     await session.refresh(record)
     return record
@@ -156,6 +159,7 @@ async def confirm_record(session: AsyncSession, user_id: UUID, record_id: UUID) 
     record = await get_record(session, user_id, record_id, lock=True)
     _ensure_editable(record)
     record.confirmed_at = datetime.now(UTC)
+    session.add(refresh_job(user_id))
     await session.commit()
     await session.refresh(record)
     return record
@@ -165,6 +169,7 @@ async def delete_record(session: AsyncSession, user_id: UUID, record_id: UUID) -
     record = await get_record(session, user_id, record_id, lock=True)
     _ensure_editable(record)
     await session.delete(record)
+    session.add(refresh_job(user_id))
     await session.commit()
 
 
@@ -185,6 +190,7 @@ async def add_balance(session: AsyncSession, user_id: UUID, data: BalanceCreate)
         verification_status=data.verification_status,
     )
     session.add(snapshot)
+    session.add(refresh_job(user_id))
     await session.commit()
     return snapshot
 
@@ -218,5 +224,6 @@ async def set_preferences(session: AsyncSession, user_id: UUID, data: Preference
         session.add(stored)
     stored.minimum_buffer = data.minimum_buffer
     stored.declared_none = sorted({k.value for k in data.declared_none})
+    session.add(refresh_job(user_id))
     await session.commit()
     return await get_preferences(session, user_id)

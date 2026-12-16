@@ -14,11 +14,12 @@ from app.modules.bank_connections.models import (
     BankConsent,
     BankTransaction,
 )
-from app.modules.bank_connections.providers.mono.client import MonoClient
+from app.modules.bank_connections.providers.mono.client import MonoClient, ReconnectRequired
 from app.modules.bank_connections.providers.mono.mapper import (
     normalize_account,
     normalize_transaction,
 )
+from app.modules.payments.jobs import refresh_job
 
 
 def _now() -> datetime:
@@ -90,6 +91,7 @@ async def _sync_transactions_for_account(
 ) -> int:
     if not conn.provider_account_id:
         return 0
+    seen: set[str] = set()
     imported = 0
     page = 1
     limit = 50
@@ -99,52 +101,60 @@ async def _sync_transactions_for_account(
             page=page,
             limit=limit,
         )
-        items = []
+        items = None
         if isinstance(payload.get("data"), list):
             items = payload["data"]
         elif isinstance(payload.get("data"), dict):
             nested = payload["data"].get("data")
             if isinstance(nested, list):
                 items = nested
+        if items is None:
+            raise ServiceUnavailableError("Mono returned incomplete transaction data")
         if not items:
             break
+        batch = {}
         for item in items:
             if not isinstance(item, dict):
-                continue
+                raise ServiceUnavailableError("Mono transaction is incomplete")
             norm = normalize_transaction(item, account_currency=account.currency)
             if norm is None:
-                continue
-            exists = await session.scalar(
-                select(BankTransaction.id).where(
+                raise ServiceUnavailableError("Mono transaction could not be validated")
+            if norm.provider_transaction_id not in seen:
+                seen.add(norm.provider_transaction_id)
+                batch[norm.provider_transaction_id] = norm
+        # The connection is locked for the entire sync. Reload old mappings
+        # from provider evidence rather than rescaling historic amounts blindly.
+        existing = {
+            tx.provider_transaction_id: tx
+            for tx in await session.scalars(
+                select(BankTransaction).where(
                     BankTransaction.bank_account_id == account.id,
-                    BankTransaction.provider_transaction_id == norm.provider_transaction_id,
+                    BankTransaction.provider_transaction_id.in_(batch.keys()),
                 )
             )
-            if exists:
-                continue
-            session.add(
-                BankTransaction(
-                    bank_account_id=account.id,
-                    provider_transaction_id=norm.provider_transaction_id,
-                    amount=norm.amount,
-                    currency=norm.currency,
-                    direction=norm.direction,
-                    narration=norm.narration,
-                    transaction_at=norm.transaction_at,
-                    posted_at=norm.posted_at,
-                    category=norm.category,
-                    balance_after=norm.balance_after,
-                    source="MONO",
-                    raw_metadata=norm.raw_metadata,
+        }
+        for key, item_data in batch.items():
+            tx = existing.get(key)
+            if tx is None:
+                tx = BankTransaction(
+                    bank_account_id=account.id, provider_transaction_id=key, source="MONO"
                 )
-            )
-            imported += 1
+                session.add(tx)
+                imported += 1
+            tx.amount = item_data.amount
+            tx.currency = item_data.currency
+            tx.direction = item_data.direction
+            tx.narration = item_data.narration
+            tx.transaction_at = item_data.transaction_at
+            tx.posted_at = item_data.posted_at
+            tx.category = item_data.category
+            tx.balance_after = item_data.balance_after
+            tx.raw_metadata = item_data.raw_metadata
         if len(items) < limit:
             break
         page += 1
         if page > 100:
-            conn.failure_reason = "Mono sync stopped after 100 pages; retry required"
-            break
+            raise ServiceUnavailableError("Bank history exceeded the sync limit")
     return imported
 
 
@@ -158,7 +168,7 @@ async def complete_connection(
     )
     if conn is None:
         raise NotFoundError("Bank connection not found")
-    if conn.status in {"DISCONNECTED", "REVOKED"}:
+    if conn.status != "PENDING" or conn.consent_status != "GRANTED":
         raise ConflictError("This bank connection is no longer active")
 
     client = _mono_client(settings)
@@ -175,13 +185,26 @@ async def complete_connection(
     if not account_id:
         raise ServiceUnavailableError("Mono did not return a bank account identifier")
 
+    previous = await session.scalar(
+        select(BankConnection)
+        .where(BankConnection.provider_account_id == account_id, BankConnection.provider == "mono")
+        .with_for_update()
+    )
+    if previous is not None:
+        if previous.user_id != user_id or previous.status not in {"DISCONNECTED", "EXPIRED"}:
+            raise ConflictError("This bank is already linked. Review your connections.")
+        previous.provider_account_id = None
+        await session.flush()
     conn.provider_account_id = account_id
     conn.status = "CONNECTED"
     conn.failure_reason = None
     conn.last_sync_attempt_at = _now()
 
     account_payload = await client.get_account(account_id)
-    normalized = normalize_account(account_payload, provider_account_id=account_id)
+    try:
+        normalized = normalize_account(account_payload, provider_account_id=account_id)
+    except ValueError as exc:
+        raise ServiceUnavailableError("Unable to validate NGN bank account details") from exc
     conn.institution_name = normalized.institution_name
     conn.data_status = normalized.data_status
 
@@ -205,8 +228,10 @@ async def complete_connection(
     acct.balance_ledger = normalized.balance_ledger
     acct.data_status = normalized.data_status
 
+    await session.flush()
     imported = await _sync_transactions_for_account(session, client, conn=conn, account=acct)
     conn.last_sync_at = _now()
+    session.add(refresh_job(conn.user_id))
     await session.commit()
     await session.refresh(conn)
     conn.imported_count = imported  # type: ignore[attr-defined]
@@ -248,6 +273,8 @@ async def list_transactions(
     session: AsyncSession, *, user_id: UUID, connection_id: UUID, limit: int = 50
 ) -> list[BankTransaction]:
     conn = await get_connection_owned(session, user_id=user_id, connection_id=connection_id)
+    if conn.status != "CONNECTED" or conn.consent_status != "GRANTED":
+        raise ConflictError("Reconnect your bank to see imports")
     acct_rows = await session.scalars(
         select(BankAccount.id).where(BankAccount.connection_id == conn.id)
     )
@@ -292,6 +319,7 @@ async def disconnect_connection(
     if consent:
         consent.status = "REVOKED"
         consent.revoked_at = _now()
+    session.add(refresh_job(conn.user_id))
     await session.commit()
     await session.refresh(conn)
     return conn
@@ -319,9 +347,29 @@ async def sync_connection(
     )
     if account is None:
         raise NotFoundError("Connected bank account record not found")
+    try:
+        payload = await client.get_account(account.provider_account_id)
+    except ReconnectRequired:
+        conn.status = "EXPIRED"
+        conn.failure_reason = "Bank access needs renewal. Reconnect with fresh consent."
+        conn.last_sync_attempt_at = _now()
+        session.add(refresh_job(user_id))
+        await session.commit()
+        raise
+    if not payload:
+        raise ServiceUnavailableError("Bank details missing. Check your connection.")
+    try:
+        details = normalize_account(payload, provider_account_id=account.provider_account_id)
+    except ValueError as exc:
+        raise ServiceUnavailableError("Unable to validate NGN bank account details") from exc
+    account.balance_available = details.balance_available
+    account.balance_ledger = details.balance_ledger
+    conn.data_status = account.data_status = details.data_status
+    conn.failure_reason = None
     imported = await _sync_transactions_for_account(session, client, conn=conn, account=account)
     conn.last_sync_attempt_at = _now()
     conn.last_sync_at = _now()
+    session.add(refresh_job(conn.user_id))
     await session.commit()
     await session.refresh(conn)
     return conn, imported

@@ -37,6 +37,13 @@ export default function Home() {
         <h1 className="text-2xl font-extrabold text-[var(--ink)] sm:text-3xl">{greeting()}, {me.data?.first_name}</h1>
       </header>
 
+      <nav aria-label="Money actions" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {secondaryNav.filter(i => ['/app/banks','/app/plans','/app/pay','/app/money'].includes(i.href)).map(i => (
+          <Link key={i.href} href={i.href} className="flex min-h-16 items-center gap-2 rounded-xl bg-[var(--ink)] p-3 text-sm font-semibold text-[var(--paper)]">
+            <i.icon aria-hidden className="size-5 shrink-0 text-[var(--node)]" />{i.href === '/app/pay' && process.env.NEXT_PUBLIC_NOVAC_RECEIVING_ENABLED === 'true' ? 'Pay & receive' : i.label}
+          </Link>
+        ))}
+      </nav>
       {noData ? (
         <Card>
           <h2 className="text-lg font-extrabold text-[var(--ink)]">Start with what you know</h2>
@@ -60,13 +67,13 @@ export default function Home() {
         )}
         <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-[var(--divider)] pt-4">
           <div>
-            <dt className="text-xs font-semibold text-[var(--muted)]">This month, net</dt>
+            <dt className="text-xs font-semibold text-[var(--muted)]">Monthly net · your records</dt>
             <dd className="mt-0.5">{summary.isPending ? <Skeleton className="h-6 w-24" /> : <Amount value={summary.data?.summary.net} />}</dd>
             {missing.length ? <p className="mt-0.5 text-xs text-[var(--warn)]">Missing: {missing.join(", ")}</p> : null}
           </div>
           <div>
             <dt className="text-xs font-semibold text-[var(--muted)]">Next commitment</dt>
-            <dd className="mt-0.5 truncate font-bold text-[var(--ink)]">{upcoming.isPending ? <Skeleton className="h-6 w-28" /> : next ? next.name : "None upcoming"}</dd>
+            <dd className="mt-0.5 truncate font-bold text-[var(--ink)]">{upcoming.isPending ? <Skeleton className="h-6 w-28" /> : upcoming.isError ? "Unavailable" : next ? next.name : "None upcoming"}</dd>
             {next ? <p className="text-xs text-[var(--muted)]">{dateLabel(next.due)} · <Amount value={next.amount} size="sm" />{next.estimated ? " (estimate)" : ""}</p> : null}
           </div>
         </dl>
@@ -120,8 +127,8 @@ export default function Home() {
               <ul className="divide-y divide-[var(--divider)]">
                 {activity.data.items.slice(0, 3).map((a) => (
                   <li key={a.event_id} className="flex items-center justify-between gap-3 p-4">
-                    <div className="min-w-0"><p className="truncate text-sm font-semibold text-[var(--ink)]">{a.description}</p><p className="text-xs text-[var(--muted)]">{dateTimeLabel(a.timestamp)}</p></div>
-                    <div className="text-right">{a.amount ? <Amount value={a.amount} size="sm" /> : null}<div className="mt-0.5"><StatusBadge>{humanize(a.status)}</StatusBadge></div></div>
+                    <div className="min-w-0"><p className="truncate text-sm font-semibold text-[var(--ink)]">{a.description}</p><p className="text-xs text-[var(--muted)]">{humanize(a.source)}{a.bank_observed && " + Mono"} · {dateTimeLabel(a.timestamp)}</p></div>
+                    <div className="text-right">{a.direction === "CREDIT" ? "+ " : a.direction === "DEBIT" ? "− " : ""}{a.amount ? <Amount value={a.amount} size="sm" /> : null}<div className="mt-0.5"><StatusBadge>{humanize(a.status)}</StatusBadge></div></div>
                   </li>
                 ))}
               </ul>
@@ -132,7 +139,7 @@ export default function Home() {
       <section aria-labelledby="more">
         <SectionHeading title="More" />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {secondaryNav.filter((i) => i.href !== "/app/settings").map((i) => (
+          {secondaryNav.filter((i) => ["/app/simulate", "/app/settings"].includes(i.href)).map((i) => (
             <Link key={i.href} href={i.href} className="flex min-h-14 items-center gap-3 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-4 text-sm font-bold text-[var(--ink)] transition hover:border-[var(--brand)]">
               <i.icon className="size-5 text-[var(--brand)]" aria-hidden />{i.label}
             </Link>

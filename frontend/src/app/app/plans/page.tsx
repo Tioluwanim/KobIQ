@@ -1,5 +1,7 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import Link from "next/link";
+import { GoalDetails } from "./goal-details";
+import { useRef, useState, type FormEvent } from "react";
 import { Amount, Button, Card, EmptyState, ErrorState, Input, ProgressBar, Select, SectionHeading, Sheet, Skeleton, StatusBadge } from "@/components/ui";
 import { api } from "@/lib/api";
 import { dateLabel, humanize } from "@/lib/labels";
@@ -10,6 +12,7 @@ export default function PlansPage() {
   const { run, busy } = useRun();
   const refresh = useRefreshAll();
   const plans = usePlans();
+  const retries = useRef(new Map<string, { amount: FormDataEntryValue | null; key: string }>());
   const [cancelling, setCancelling] = useState("");
   const act = (id: string, verb: "pause" | "resume" | "complete" | "cancel", ok: string) =>
     run(() => api(`/savings/plans/${id}/${verb}`, { method: "POST" }), ok).then((done) => { if (done) void refresh("plans", "activity"); });
@@ -23,8 +26,11 @@ export default function PlansPage() {
   async function contribute(id: string, e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget; const amount = new FormData(form).get("amount");
-    const ok = await run(() => api(`/savings/plans/${id}/contributions`, { method: "POST", body: { amount }, headers: { "Idempotency-Key": crypto.randomUUID() } }), "Saving recorded");
-    if (ok) { form.reset(); void refresh("plans", "activity"); }
+    const last = retries.current.get(id);
+    const key = last && last.amount === amount ? last.key : crypto.randomUUID();
+    retries.current.set(id, {amount, key});
+    const ok = await run(() => api(`/savings/plans/${id}/contributions`, { method: "POST", body: { amount }, headers: { "Idempotency-Key": key } }), "Saving recorded");
+    if (ok) { retries.current.delete(id); form.reset(); void refresh("plans", "activity"); }
   }
 
   return (
@@ -59,10 +65,12 @@ export default function PlansPage() {
                   <Button variant="danger" onClick={() => setCancelling(p.id)}>Cancel goal</Button>
                 </div>
               ) : null}
-              <form onSubmit={(e) => void contribute(p.id, e)} className="mt-3 flex flex-wrap items-end gap-2">
+              <GoalDetails plan={p} />
+              {p.status === 'ACTIVE' && <Link href="/app/opportunities" className="mt-3 inline-block text-sm font-semibold text-[var(--brand)]">Explore work and grants for your goals →</Link>}
+              {p.status === "ACTIVE" && <form onSubmit={(e) => void contribute(p.id, e)} className="mt-3 flex flex-wrap items-end gap-2">
                 <Input label="Amount you saved (NGN)" name="amount" type="number" inputMode="decimal" min="1" step="0.01" required className="min-w-40 flex-1" />
                 <Button type="submit" variant="alt" loading={busy}>Record saving</Button>
-              </form>
+              </form>}
             </Card></li>
           ))}</ul>
         ) : <EmptyState title="No savings goals yet" description="Create one above to start tracking progress." />}

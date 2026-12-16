@@ -1,4 +1,4 @@
-﻿"""Idempotent Novac webhook receiver."""
+"""Idempotent Novac webhook receiver."""
 
 import hashlib
 import json
@@ -12,8 +12,8 @@ from sqlalchemy.exc import IntegrityError
 from app.api.dependencies import SessionDep, SettingsDep
 from app.core.exceptions import PermissionDeniedError
 from app.modules.payments import service
+from app.modules.payments.jobs import verify_job
 from app.modules.payments.models import PaymentEvent, PaymentOrder
-from app.modules.payments.reconciliation import service as reconciliation
 
 router = APIRouter(prefix="/webhooks", tags=["webhooks"])
 logger = logging.getLogger(__name__)
@@ -55,9 +55,13 @@ async def novac_webhook(
         json.dumps(body, sort_keys=True, separators=(",", ":"), default=str).encode()
     ).hexdigest()
 
-    order = await session.scalar(
-        select(PaymentOrder).where(PaymentOrder.provider_reference == reference)
-    ) if reference else None
+    order = (
+        await session.scalar(
+            select(PaymentOrder).where(PaymentOrder.provider_reference == reference)
+        )
+        if reference
+        else None
+    )
     event = PaymentEvent(
         order_id=order.id if order else None,
         provider_name="novac",
@@ -68,25 +72,25 @@ async def novac_webhook(
         payload_hash=payload_hash,
         created_at=datetime.now(UTC),
     )
+    if len(notify_type) > 32 or len(reference) > 64 or not reference:
+        raise HTTPException(status_code=400, detail="Invalid event reference or type")
     session.add(event)
+    if order:
+        session.add(verify_job(order, payload_hash))
     try:
         await session.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         await session.rollback()
+        if getattr(exc.orig, "sqlstate", None) != "23505":
+            raise
         return {"received": True}
 
     if order:
         # Re-verify server-side with Novac before trusting status.
         await service.verify_order(session, settings, order.user_id, order.id)
-        await reconciliation.enqueue(
-            session,
-            job_type="PAYMENT_VERIFY",
-            deduplication_key=f"payment-verify:{order.id}:{notify_type}:{payload_hash[:16]}",
-            payload={"order_id": str(order.id), "user_id": str(order.user_id)},
-        )
     else:
         logger.info(
             "novac webhook for unknown provider reference",
-            extra={"provider_reference": reference},
+            extra={"event_hash": payload_hash[:16]},
         )
     return {"received": True}

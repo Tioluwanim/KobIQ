@@ -8,7 +8,7 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: "cd ../backend && .venv/Scripts/python.exe -m uvicorn app.main:create_app --factory --port 8000",
+      command: "cd ../backend && python -m uvicorn app.main:create_app --factory --port 8000",
       url: "http://localhost:8000/docs",
       reuseExistingServer: true,
     },

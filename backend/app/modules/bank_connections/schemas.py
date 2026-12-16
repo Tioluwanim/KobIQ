@@ -1,4 +1,4 @@
-﻿from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field
 
 
 class BankConnectStartRequest(BaseModel):
@@ -38,6 +38,7 @@ class BankConnectionView(BaseModel):
     consent_status: str
     institution_name: str | None
     provider_account_id: str | None
+    failure_reason: str | None = None
     last_sync_at: str | None
     accounts: list[BankAccountView] = []
 

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { BrandLogo } from "@/components/brand-logo";
-import { api } from "@/lib/api";
+import { api, errorStatus, hasSession } from "@/lib/api";
 
 const STUDY_LEVELS = ["100 Level", "200 Level", "300 Level", "400 Level", "500 Level", "600 Level", "Postgraduate", "Other / prefer not to say"];
 type Profile = { institution: string; study_level: string; financial_aim: string };
@@ -17,6 +17,7 @@ export default function Onboarding() {
 
   useEffect(() => {
     let active = true;
+    if (!hasSession()) { window.location.replace("/login?from=/onboarding"); return; }
     api<{ institution?: string | null; study_level?: string | null; financial_aim?: string | null }>("/users/me")
       .then((value) => {
         if (!active) return;
@@ -27,6 +28,7 @@ export default function Onboarding() {
         });
       })
       .catch((cause) => {
+        if (active && errorStatus(cause) === 401) { window.location.replace("/login?reason=expired"); return; }
         if (active) setError(cause instanceof Error ? cause.message : "We could not load your profile.");
       })
       .finally(() => { if (active) setLoading(false); });
