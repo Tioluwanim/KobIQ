@@ -109,9 +109,38 @@ States are `CREATED`, `PENDING`, `SUCCEEDED`, `FAILED`, `UNKNOWN`, `REVERSED`,
 `REFUND_PENDING`, and `REFUNDED`. `UNKNOWN` requires reconciliation or manual review.
 KobIQ never treats a redirect or webhook as proof of collection.
 
-Airtime, data, electricity, payouts, virtual accounts and direct card charging are not publicly
-enabled. Bill fulfilment requires a separately confirmed Novac bills contract and operational
-liquidity.
+Airtime, data, electricity and payouts are not publicly enabled. Bill fulfilment requires a
+separately confirmed Novac bills contract and operational liquidity.
+
+Virtual-account support is available only when Novac merchant credentials and permissions are
+configured:
+
+| Method and path | Purpose |
+|---|---|
+| `GET /payments/receiving/banks?currency=NGN` | Retrieve Novac-supported settlement banks |
+| `POST /payments/receiving/accounts` | Create a Novac `reserved` or `checkout` receiving account |
+
+## Bank connections
+
+| Method and path | Purpose |
+|---|---|
+| `POST /bank-connections/start` | Record consent and initialize a Mono connection |
+| `POST /bank-connections/complete` | Exchange the temporary Mono code and synchronize account data |
+| `GET /bank-connections` | List the user's consented connections |
+| `POST /bank-connections/{id}/sync` | Page and import Mono transactions |
+| `POST /bank-connections/{id}/disconnect` | Revoke local consent and unlink where provider access remains |
+| `POST /bank-connections/webhooks/mono` | Verify Mono's webhook secret and process account events |
+
+## Copilot
+
+The Copilot endpoint uses the configured Groq model only for explanation and is not authorized
+to move money or mutate financial balances:
+
+| Method and path | Purpose |
+|---|---|
+| `POST /intelligence/copilot/chat` | Create or continue a persistent conversation |
+| `POST /intelligence/copilot/chat/stream` | Stream server-sent Groq answer chunks |
+| `GET /intelligence/copilot/conversations` | Read the user's persistent Copilot history |
 
 ## For the frontend
 

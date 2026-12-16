@@ -73,7 +73,7 @@ backend/
 | Notifications | Existing email infrastructure preserved |
 | Airtime, data and electricity | Disabled until bill contracts and operational funding are confirmed |
 | Refund completion, payouts and virtual accounts | Disabled or foundation-only |
-| AI/Twin/Guardian/simulation features | Not implemented; reserved for `intelligence/` |
+| AI/Twin/Guardian/simulation features | Deterministic Twin/Guardian/simulation implemented; Copilot and hosted model adapters are optional |
 | Groq Copilot and conversation persistence | Implemented with safe fallback; live provider calls require `GROQ_API_KEY` |
 | Hugging Face inference adapters | Implemented with configurable model IDs; live calls require `HF_TOKEN` |
 | Mono webhook and pagination | Implemented; live merchant credentials/configuration required |
