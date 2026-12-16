@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import AppError, ConflictError, NotFoundError
 from app.modules.financial_profiles import service as profiles
 from app.modules.intelligence import engine
+from app.modules.payments.jobs import refresh_job
 from app.modules.savings import domain
 from app.modules.savings.domain import Cadence, Evidence, PlanStatus, Schedule
 from app.modules.savings.models import SavingsContribution, SavingsPlan
@@ -214,6 +215,7 @@ async def create_plan(session: AsyncSession, user: User, data: PlanCreate) -> Pl
         **data.model_dump(exclude={"start_date"}),
     )
     session.add(plan)
+    session.add(refresh_job(plan.user_id))
     await session.commit()
     await session.refresh(plan)
     return view(plan, Totals())
@@ -244,6 +246,7 @@ async def update_plan(
         setattr(plan, field, value)
     if rescheduled:
         _restart_schedule(plan)
+    session.add(refresh_job(plan.user_id))
     await session.commit()
     await session.refresh(plan)
     return await show(session, plan)
@@ -266,6 +269,7 @@ async def change_status(
     if new is PlanStatus.ACTIVE:
         _restart_schedule(plan)
     plan.status = new.value
+    session.add(refresh_job(plan.user_id))
     await session.commit()
     await session.refresh(plan)
     return await show(session, plan)
@@ -325,6 +329,7 @@ async def report_contribution(
     )
     session.add(row)
     try:
+        session.add(refresh_job(plan.user_id))
         await session.commit()
     except IntegrityError:  # the same key arrived for another plan at the same moment
         await session.rollback()
@@ -353,6 +358,7 @@ async def void_contribution(
         if plan.status not in domain.OPEN:
             raise ConflictError("The history of a completed or cancelled plan is final")
         row.voided_at = datetime.now(UTC)
+        session.add(refresh_job(plan.user_id))
         await session.commit()
         await session.refresh(row)
     return row

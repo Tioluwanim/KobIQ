@@ -41,7 +41,7 @@ async function request<T>(path: string, options: ApiOptions = {}, retry = true):
       ...options.headers,
     },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    signal: AbortSignal.timeout(options.stream ? 90000 : 10000),
+    signal: AbortSignal.timeout(options.stream ? 90000 : path.startsWith("/bank-connections/") || path.startsWith("/payments/") ? 60000 : 10000),
   }).catch(() => {
     throw Object.assign(new Error("Can't reach KobIQ. Check your connection and try again."), { status: 0 });
   });

@@ -85,6 +85,7 @@ function stubApi(redirect: string) {
     const method = init?.method ?? "GET"; const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ url: String(url), method, body });
     const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status });
+    if (String(url).endsWith("/payments/capabilities")) return json({ checkout_configured: true, environment: "test" });
     if (String(url).endsWith("/payments") && method === "GET") return json({ items: [], total: 0, limit: 20, offset: 0 });
     if (String(url).endsWith("/payments") && method === "POST") return json({ id: "11111111-1111-4111-8111-111111111111", amount: "1500.00", currency: "NGN", description: "Hostel fee", status: "CREATED" }, 201);
     if (String(url).endsWith("/initiate")) return json({ order_id: "11111111-1111-4111-8111-111111111111", transaction_reference: "T1", redirect_url: redirect, status: "PENDING" });
@@ -93,7 +94,7 @@ function stubApi(redirect: string) {
   return calls;
 }
 async function submitPayment() {
-  fireEvent.change(screen.getByLabelText("What is this for?"), { target: { value: "Hostel fee" } });
+  fireEvent.change(await screen.findByLabelText("What is this for?"), { target: { value: "Hostel fee" } });
   fireEvent.change(screen.getByLabelText("Amount (NGN)"), { target: { value: "1500" } });
   fireEvent.click(screen.getByRole("button", { name: "Review and continue" }));
 }
@@ -203,7 +204,7 @@ import Twin from '../src/app/app/twin/page';
 import Guardian from '../src/app/app/protect/page';
 
 test('unsupported receiving bank responses do not enable account creation', async () => {
-  vi.stubGlobal('fetch', async () => Response.json({items: [{}]}));
+  vi.stubGlobal('fetch', async (url: string) => Response.json(url.endsWith('/receiving/account') ? {enabled:true,account:null} : {items: [{}]}));
   render(wrap(<Receiving />));
   await screen.findByText('No supported receiving banks available.');
   expect(screen.queryByText('Request account')).toBeNull();

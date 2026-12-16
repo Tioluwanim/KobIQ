@@ -4,6 +4,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Query
+from sqlalchemy import select
 
 from app.api.dependencies import SessionDep
 from app.modules.auth.dependencies import PrincipalDep
@@ -19,6 +20,7 @@ from app.modules.opportunities.schemas import (
     Received,
     ReportCreate,
 )
+from app.modules.savings.models import SavingsPlan
 from app.shared.pagination import Limit, Offset, Page
 
 router = APIRouter(prefix="/opportunities", tags=["opportunities"])
@@ -42,11 +44,18 @@ async def recommendations(
         offset=0,
     )
     profile = principal.user
+    goals = await session.scalars(
+        select(SavingsPlan.name)
+        .where(SavingsPlan.user_id == profile.id, SavingsPlan.status == "ACTIVE")
+        .order_by(SavingsPlan.target_date, SavingsPlan.id)
+        .limit(5)
+    )
+    aim = " ".join(filter(None, [profile.financial_aim, *goals]))
     ranked = rank_opportunities(
         [service.public_view(row) for row in rows],
         institution=profile.institution,
         study_level=profile.study_level,
-        financial_aim=profile.financial_aim,
+        financial_aim=aim or None,
         today=lagos_today(),
     )
     return {

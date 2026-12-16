@@ -91,3 +91,17 @@ class DurableJob(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     attempts: Mapped[int] = mapped_column(default=0)
     max_attempts: Mapped[int] = mapped_column(default=8)
     last_error: Mapped[str | None] = mapped_column(Text)
+
+
+class ReceivingAccount(TimestampMixin, Base):
+    """One durable reservation per student, never a spendable balance."""
+
+    __tablename__ = "receiving_accounts"
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    bank_code: Mapped[str] = mapped_column(String(32))
+    status: Mapped[str] = mapped_column(String(32))
+    bank_name: Mapped[str | None] = mapped_column(String(160))
+    account_name: Mapped[str | None] = mapped_column(String(160))
+    account_number: Mapped[str | None] = mapped_column(String(10))

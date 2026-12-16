@@ -30,6 +30,7 @@ def _view(conn, accounts=None) -> BankConnectionView:
         institution_name=conn.institution_name,
         provider_account_id=conn.provider_account_id,
         last_sync_at=conn.last_sync_at.isoformat() if conn.last_sync_at else None,
+        failure_reason=conn.failure_reason,
         accounts=[
             {
                 "id": str(a.id),
@@ -44,6 +45,7 @@ def _view(conn, accounts=None) -> BankConnectionView:
                 "data_status": a.data_status,
             }
             for a in (accounts or [])
+            if conn.status == "CONNECTED" and conn.consent_status == "GRANTED"
         ],
     )
 
@@ -167,9 +169,7 @@ async def mono_webhook(
     if not verify_mono_webhook_signature(
         raw_body,
         mono_webhook_secret,
-        settings.mono_webhook_secret.get_secret_value()
-        if settings.mono_webhook_secret
-        else None,
+        settings.mono_webhook_secret.get_secret_value() if settings.mono_webhook_secret else None,
     ):
         return Response(status_code=401)
     payload = await request.json()
@@ -182,18 +182,14 @@ async def mono_webhook(
     provider_account_id = account.get("_id") or account.get("id")
     if isinstance(provider_account_id, str):
         conn = await session.scalar(
-            select(BankConnection).where(
-                BankConnection.provider_account_id == provider_account_id
-            )
+            select(BankConnection).where(BankConnection.provider_account_id == provider_account_id)
         )
-        if conn is not None:
+        if conn is not None and conn.status == "CONNECTED" and conn.consent_status == "GRANTED":
             if event == "mono.events.account_updated":
                 meta = data.get("meta")
                 if isinstance(meta, dict) and meta.get("data_status"):
                     conn.data_status = str(meta["data_status"])
-            elif event == "mono.events.account_connected":
-                conn.status = "CONNECTED"
-                conn.consent_status = "GRANTED"
+
             await session.commit()
     return Response(
         status_code=200,

@@ -28,7 +28,7 @@ export default function OpportunitiesPage() {
         <Button variant={mode === "all" ? "main" : "alt"} aria-pressed={mode === "all"} onClick={() => setMode("all")}>All</Button>
         <Button variant={mode === "recommended" ? "main" : "alt"} aria-pressed={mode === "recommended"} onClick={() => setMode("recommended")}>Recommended</Button>
       </div>
-      {mode === "recommended" ? <p className="text-sm text-[var(--muted)]">Ranked by how well listings fit your profile. KobIQ hasn&apos;t checked your eligibility for any of them.</p> : <SearchField label="Search opportunities" placeholder="Search opportunities" value={q} maxLength={100} onChange={(e) => { setOffset(0); setQ(e.target.value); }} />}
+      {mode === "recommended" ? <p className="text-sm text-[var(--muted)]">Ranked using your profile and up to five active savings goals. KobIQ hasn&apos;t checked your eligibility for any of them.</p> : <SearchField label="Search opportunities" placeholder="Search opportunities" value={q} maxLength={100} onChange={(e) => { setOffset(0); setQ(e.target.value); }} />}
       {mode === 'all' && <div className="flex flex-wrap items-center gap-4 text-sm">
         <Select label="Category" value={category} onChange={e => { setOffset(0); setCategory(e.target.value); }}>
           <option value="">All categories</option>
@@ -51,6 +51,7 @@ export default function OpportunitiesPage() {
                       {!o.is_open && <StatusBadge tone="warn">Not open</StatusBadge>}
                       <StatusBadge tone={o.organiser_verified ? "ok" : "neutral"}>{o.organiser_verified ? "Organiser verified by KobIQ" : "Organiser not verified"}</StatusBadge>
                     </div>
+                    {o.why_matched?.map(reason => <p className="mt-2 text-sm text-[var(--muted)]" key={reason}>{reason}</p>)}
                     {o.closes_on ? <p className="mt-2 text-sm text-[var(--muted)]">Closes {dateLabel(o.closes_on)}</p> : null}
                   </Card>
                 </Link>

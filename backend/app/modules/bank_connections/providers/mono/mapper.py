@@ -18,7 +18,8 @@ def _as_decimal(v: Any) -> Decimal | None:
     if v is None or v == "":
         return None
     try:
-        return Decimal(str(v))
+        value = Decimal(str(v))
+        return value if value.is_finite() else None
     except Exception:
         return None
 
@@ -43,11 +44,20 @@ def normalize_account(
     institution = root.get("institution") if isinstance(root.get("institution"), dict) else {}
     meta = root.get("meta") if isinstance(root.get("meta"), dict) else {}
 
+    returned_id = _as_str(account.get("_id")) or _as_str(account.get("id"))
+    if not account or (returned_id and returned_id != provider_account_id):
+        raise ValueError("Unexpected bank account response")
     currency = (_as_str(account.get("currency")) or "NGN").upper()
     available = _as_decimal(account.get("balance"))
     if available is None:
         available = _as_decimal(account.get("available_balance"))
-    # Balance units can vary by provider response; keep value as returned and expose data_status.
+    # This adapter targets Mono NGN minor-unit responses only.
+    if currency != "NGN":
+        raise ValueError("Unsupported bank currency")
+    if available is not None and available != available.to_integral_value():
+        raise ValueError("Expected integer NGN minor units")
+    available = available / 100 if available is not None else None
+    ledger = _as_decimal(account.get("ledger_balance"))
     data_status = (_as_str(meta.get("data_status")) or "UNKNOWN").upper()
 
     acct_num = _as_str(account.get("account_number")) or _as_str(account.get("accountNumber"))
@@ -63,7 +73,7 @@ def normalize_account(
         account_type=_as_str(account.get("type")),
         currency=currency,
         balance_available=available,
-        balance_ledger=_as_decimal(account.get("ledger_balance")),
+        balance_ledger=ledger / 100 if ledger is not None else None,
         data_status=data_status,
     )
 
@@ -87,19 +97,18 @@ def normalize_transaction(
     elif tx_type in {"debit", "dr"}:
         direction = "DEBIT"
     else:
-        direction = "DEBIT"
+        return None
     amount = abs(raw_amount)
 
-    # Mono transactions are commonly in kobo for NGN. Convert when integer-like minor units.
-    currency = (_as_str(item.get("currency")) or account_currency or "NGN").upper()
-    if currency == "NGN" and amount == amount.to_integral_value() and amount >= 100:
-        amount = amount / Decimal("100")
-
-    dt = _parse_dt(item.get("date")) or _parse_dt(item.get("created_at")) or datetime.now(UTC)
+    currency = (_as_str(item.get("currency")) or account_currency).upper()
+    dt = _parse_dt(item.get("date")) or _parse_dt(item.get("created_at"))
+    if currency != "NGN" or dt is None or amount != amount.to_integral_value():
+        return None
+    amount /= 100
     posted = _parse_dt(item.get("value_date")) or _parse_dt(item.get("posted_at"))
 
     bal = _as_decimal(item.get("balance"))
-    if currency == "NGN" and bal is not None and bal == bal.to_integral_value() and bal >= 100:
+    if bal is not None:
         bal = bal / Decimal("100")
 
     narration = _as_str(item.get("narration")) or _as_str(item.get("description"))
@@ -114,5 +123,10 @@ def normalize_transaction(
         posted_at=posted,
         category=category,
         balance_after=bal,
-        raw_metadata={"provider": "mono", "raw_type": tx_type or None, "raw_id": provider_id},
+        raw_metadata={
+            "provider": "mono",
+            "raw_type": tx_type or None,
+            "raw_id": provider_id,
+            "reference": _as_str(item.get("reference")),
+        },
     )

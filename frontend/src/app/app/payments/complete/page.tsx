@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { Amount, Button, Card, ErrorState, Skeleton, StatusBadge } from "@/components/ui";
+import { useRefreshAll } from "@/lib/queries";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { dateTimeLabel, paymentStatus } from "@/lib/labels";
@@ -11,22 +12,27 @@ import type { Payment } from "@/lib/types";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function Content() {
+  const refresh = useRefreshAll();
   const params = useSearchParams();
   const ref = params.get("order_id") || params.get("transactionReference") || params.get("transaction_reference") || params.get("reference") || "";
   const { data: payment, error, isFetching: busy, refetch } = useQuery({
     queryKey: ["payment-status", ref],
     enabled: !!ref,
     retry: false,
+    refetchInterval: query => query.state.data?.status === 'PENDING' && query.state.dataUpdateCount < 4 ? 12000 : false,
     refetchOnWindowFocus: false,
     queryFn: async () => {
       const path = UUID.test(ref) ? `/payments/${ref}` : `/payments/by-reference/${encodeURIComponent(ref)}`;
       const order = await api<Payment>(path);
       // Uninitiated orders have no Novac reference and cannot be verified.
       if (!order.provider_reference || ["REVERSED", "REFUNDED"].includes(order.status)) return order;
-      return api<Payment>(`/payments/${order.id}/verify`, { method: "POST" });
+      const verified = await api<Payment>(`/payments/${order.id}/verify`, { method: "POST" });
+      if (verified.status !== order.status) void refresh('payments');
+      return verified;
     },
   });
-  const st = payment ? paymentStatus(payment.status) : null;
+  const expired = payment?.status === 'CREATED' && payment.expires_at && Date.parse(payment.expires_at) <= Date.now();
+  const st = expired ? { label: 'Expired', tone: 'warn' as const, detail: 'This uninitiated order has expired. Start a new order from Pay.' } : payment ? paymentStatus(payment.status) : null;
 
   return (
     <div className="grid gap-5">
@@ -49,6 +55,11 @@ function Content() {
             <div className="flex justify-between gap-4"><dt className="text-[var(--muted)]">Last updated</dt><dd>{dateTimeLabel(payment.updated_at)}</dd></div>
           </dl>
           <p className="mt-4 text-xs text-[var(--muted)]">KobIQ records the payment outcome. It doesn&apos;t track whether a separate service was delivered.</p>
+          <div className="mt-3 flex flex-wrap gap-4 text-sm font-semibold text-[var(--brand)]">
+            <Link href="/app/activity">Review activity →</Link>
+            {payment.status === 'SUCCEEDED' && <Link href="/app/twin">See financial insights →</Link>}
+            {payment.status === 'FAILED' && <Link href="/app/pay">Review before retrying →</Link>}
+          </div>
           <Button variant="alt" className="mt-4" loading={busy} onClick={() => void refetch()}>Check again</Button>
         </Card>
       ) : null}

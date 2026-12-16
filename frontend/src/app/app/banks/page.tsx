@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { Amount, Button, Card, EmptyState, ErrorState, Input, SectionHeading, Sheet, Skeleton, StatusBadge } from "@/components/ui";
@@ -65,6 +66,8 @@ export default function BanksPage() {
     <div className="grid gap-5">
       <header>
         <h1 className="text-2xl font-extrabold text-[var(--ink)] sm:text-3xl">Bank connections</h1>
+        <p className="mt-2 text-sm text-[var(--muted)]">Mono imports records from your existing bank. This does not create a receiving account or authorise payments.</p>
+        <div className="mt-3 flex flex-wrap gap-4 text-sm font-semibold text-[var(--brand)]"><Link href="/app/activity">Review activity →</Link><Link href="/app/twin">See your Twin →</Link></div>
         <p className="mt-1 text-sm text-[var(--muted)]">Optional. KobIQ works without it. Connecting lets KobIQ read account details and transactions you approve, so your picture is less manual.</p>
       </header>
 
@@ -76,7 +79,7 @@ export default function BanksPage() {
             <li>Synced data may be partial, so it isn&apos;t a complete record of your finances.</li>
             <li>You can disconnect at any time.</li>
           </ul></div>
-        <label className="mt-4 flex min-h-11 items-start gap-3 text-sm text-[var(--ink)]"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 size-5 accent-[var(--brand)]" />I understand this and agree to connect my bank account to KobIQ.</label>
+        <label id="bank-consent" className="mt-4 flex min-h-11 items-start gap-3 text-sm text-[var(--ink)]"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 size-5 accent-[var(--brand)]" />I understand this and agree to connect my bank account to KobIQ.</label>
         <Button className="mt-3" disabled={!consent} loading={busy} onClick={() => void connect()}>Connect a bank</Button>
         {note ? <p role="status" className="mt-3 text-sm text-[var(--muted)]">{note}</p> : null}
         {pending && consent && !busy ? (
@@ -95,13 +98,15 @@ export default function BanksPage() {
               <li key={c.id}><Card as="article">
                 <div className="flex flex-wrap items-start justify-between gap-2"><p className="font-extrabold text-[var(--ink)]">{c.institution_name || "Bank connection"}</p><StatusBadge tone={c.status === "CONNECTED" ? "ok" : "warn"}>{humanize(c.status)}</StatusBadge></div>
                 <p className="mt-1 text-xs text-[var(--muted)]">Data: {humanize(c.data_status)} · Consent: {humanize(c.consent_status)} · Last sync: {c.last_sync_at ? dateTimeLabel(c.last_sync_at) : "never"}</p>
+                {c.failure_reason && <p role="status" className="mt-2 text-sm text-[var(--warn)]">{c.failure_reason}</p>}
+                {['EXPIRED','DISCONNECTED'].includes(c.status) && <a href="#bank-consent" className="mt-3 inline-block text-sm font-bold text-[var(--brand)]">Review consent and reconnect ↑</a>}
                 {c.accounts?.length ? <ul className="mt-2 grid gap-1 text-sm text-[var(--muted)]">{c.accounts.map((a) => <li key={a.id}>{a.account_name || "Account"} {a.account_number_masked || ""}{a.balance_available ? <> · Imported balance (not live) <Amount value={a.balance_available} size="sm" /></> : null}</li>)}</ul> : null}
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <Button variant="alt" disabled={c.status !== "CONNECTED" || c.consent_status !== "GRANTED"} loading={busy} onClick={() => void run(() => api(`/bank-connections/${c.id}/sync`, { method: "POST" }), "Sync completed").then(() => refresh("banks", "bank-tx"))}>Sync now</Button>
-                  <Button variant="alt" onClick={() => setViewing(viewing === c.id ? "" : c.id)}>{viewing === c.id ? "Hide transactions" : "View transactions"}</Button>
+                {c.status !== "DISCONNECTED" && <div className="mt-3 flex flex-wrap gap-2">
+                  <Button variant="alt" disabled={c.status !== "CONNECTED" || c.consent_status !== "GRANTED"} loading={busy} onClick={() => void run(() => api(`/bank-connections/${c.id}/sync`, { method: "POST" }), "Sync completed. Review imported records in Activity.").then(() => refresh("banks", "bank-tx"))}>Sync now</Button>
+                  <Button variant="alt" disabled={c.status !== "CONNECTED" || c.consent_status !== "GRANTED"} onClick={() => setViewing(viewing === c.id ? "" : c.id)}>{viewing === c.id ? "Hide transactions" : "View transactions"}</Button>
                   <Button variant="danger" onClick={() => setDisconnecting(c)}>Disconnect</Button>
-                </div>
-                {viewing === c.id ? (
+                </div>}
+                {c.status === "CONNECTED" && c.consent_status === "GRANTED" && viewing === c.id ? (
                   <div className="mt-3 border-t border-[var(--divider)] pt-3">
                     {tx.isPending ? <Skeleton className="h-10" /> : tx.isError ? <ErrorState message={tx.error.message} onRetry={() => void tx.refetch()} /> : tx.data?.length ? (
                       <ul className="grid gap-2">{tx.data.slice(0, 10).map((t) => (
@@ -118,7 +123,7 @@ export default function BanksPage() {
       <Sheet open={!!disconnecting} onClose={() => setDisconnecting(null)} title="Disconnect this bank?">
         <p className="text-sm text-[var(--muted)]">KobIQ will stop syncing {disconnecting?.institution_name || "this account"}. Your manual records stay.</p>
         <div className="mt-4 flex gap-2"><Button variant="alt" onClick={() => setDisconnecting(null)}>Keep connected</Button>
-          <Button variant="danger" loading={busy} onClick={async () => { if (disconnecting && await run(() => api(`/bank-connections/${disconnecting.id}/disconnect`, { method: "POST" }), "Bank disconnected")) { setDisconnecting(null); void refresh("banks", "bank-tx"); } }}>Disconnect</Button></div>
+          <Button variant="danger" loading={busy} onClick={async () => { if (disconnecting && await run(() => api(`/bank-connections/${disconnecting.id}/disconnect`, { method: "POST" }), "Bank disconnected")) { setViewing(""); setDisconnecting(null); void refresh("banks", "bank-tx"); } }}>Disconnect</Button></div>
       </Sheet>
     </div>
   );
