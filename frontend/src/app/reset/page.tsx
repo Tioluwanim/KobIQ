@@ -12,6 +12,7 @@ export default function Reset() {
     const value = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("token");
     if (value) {
       setToken(value);
+      window.history.replaceState(window.history.state, "", window.location.pathname);
       setSent(true);
     }
   }, []);
