@@ -3,9 +3,15 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { BrandLogo } from "@/components/brand-logo";
+import { safeAppPath } from "@/lib/safe-redirect";
 import { recoverRedirect, signInWithEmail, signInWithGoogle, type Session } from "@/lib/auth/auth-service";
 
+function destination() {
+  return safeAppPath(new URLSearchParams(window.location.search).get("from"));
+}
+
 export default function Login() {
+  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -14,7 +20,7 @@ export default function Login() {
     setError("");
     try {
       const session = await task();
-      if (session) window.location.assign("/app");
+      if (session) window.location.assign(destination());
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Sign-in failed. Please try again.");
     } finally {
@@ -23,11 +29,15 @@ export default function Login() {
   }
 
   useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("reason") === "expired") setNotice("Your session ended. Sign in again to continue.");
+  }, []);
+
+  useEffect(() => {
     let active = true;
     setBusy(true);
     recoverRedirect()
       .then((session) => {
-        if (active && session) window.location.assign("/app");
+        if (active && session) window.location.assign(destination());
       })
       .catch((cause) => {
         if (active) setError(cause instanceof Error ? cause.message : "Google sign-in could not be completed.");
@@ -50,10 +60,12 @@ export default function Login() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-mist px-5 py-12">
       <section className="w-full max-w-md rounded-3xl border border-[#e2e5ef] bg-white p-6 shadow-sm sm:p-8">
-        <Link href="/" aria-label="KobIQ home"><BrandLogo size="lg" /></Link>
+        <BrandLogo size="lg" />
         <p className="mt-7 text-xs font-bold uppercase tracking-[0.18em] text-[#4955c2]">Welcome back</p>
         <h1 className="mt-2 text-3xl font-extrabold text-[#10172a]">Sign in to KobIQ</h1>
         <p className="mt-2 text-sm leading-relaxed text-[#515a70]">Pick up where you left off with your records, plans and opportunities.</p>
+
+        {notice ? <p role="status" className="mt-4 rounded-xl bg-[#edf0ff] p-3 text-sm text-[#3b47ae]">{notice}</p> : null}
 
         <form className="mt-7 space-y-4" onSubmit={submit}>
           <label htmlFor="login-email" className="block text-sm font-semibold text-[#10172a]">

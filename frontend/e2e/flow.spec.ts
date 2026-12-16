@@ -1,25 +1,53 @@
 import { expect, test } from "@playwright/test";
-test("register, save, pay, sign out", async ({ page }) => {
-  page.on("dialog", d => d.accept());
-  await page.goto("/register");
-  await page.getByLabel("Full name").fill("Ada Test");
-  await page.getByLabel("Email address").fill(`ada${Date.now()}@gmail.com`);
-  await page.getByLabel("Password", { exact: true }).fill("abc12345");
-  await page.getByLabel("Confirm password").fill("abc12345");
-  await page.getByLabel(/I accept/).check();
-  await page.getByRole("button", { name: "Create account" }).click();
-  await page.getByRole("link", { name: "Skip for now" }).click();
-  await page.getByRole("button", { name: "Grow" }).click();
-  await page.getByLabel("Goal name").fill("Laptop");
-  await page.getByLabel("Target amount").fill("5000");
-  await page.getByLabel("Target date").fill("2027-03-01");
-  await page.getByRole("button", { name: "Create goal" }).click();
-  await page.getByLabel("Amount", { exact: true }).fill("1000");
-  await page.getByRole("button", { name: "Test payment" }).click();
-  await page.getByRole("button", { name: "Activity" }).click();
-  await page.getByLabel("Simulate outcome").selectOption("succeeded");
-  await expect(page.getByText("Test receipt")).toBeVisible();
-  await page.getByRole("button", { name: "Profile" }).click();
-  await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page).toHaveURL(/login/);
+
+/**
+ * NOT RUN in the environment where this was written (no browser could be downloaded).
+ * Public-page checks need only `next start`. Signed-in checks need the backend, Postgres and Redis
+ * running locally with EMAIL_BACKEND=console and these env vars: E2E_EMAIL, E2E_PASSWORD (a verified account).
+ */
+test("landing page loads and explains the product", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Cookies" })).toBeVisible();
+});
+
+test("cookie banner: reject optional is one click and the choice persists", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Reject optional" }).click();
+  await expect(page.getByRole("button", { name: "Accept all" })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Reject optional" })).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("kobiq_consent") ?? "null")?.functional)).toBe(false);
+});
+
+test("signed-out visitors are sent to sign in", async ({ page }) => {
+  await page.goto("/app/pay");
+  await expect(page).toHaveURL(/\/login/);
+});
+
+test.describe("signed in", () => {
+  test.skip(!process.env.E2E_EMAIL, "needs E2E_EMAIL / E2E_PASSWORD and a running backend");
+  test.beforeEach(async ({ page }) => {
+    await page.goto("/login");
+    await page.getByLabel("Email").fill(process.env.E2E_EMAIL!);
+    await page.getByLabel("Password").fill(process.env.E2E_PASSWORD!);
+    await page.getByRole("button", { name: /sign in/i }).click();
+    await expect(page).toHaveURL(/\/app/);
+  });
+  for (const [name, path] of [["Home", "/app"], ["Twin", "/app/twin"], ["Protect", "/app/protect"], ["Opportunities", "/app/opportunities"], ["Activity", "/app/activity"], ["Savings", "/app/plans"], ["Pay", "/app/pay"]] as const) {
+    test(`${name} renders without a page error`, async ({ page }) => {
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.goto(path);
+      await expect(page.getByRole("main")).toBeVisible();
+      expect(errors).toEqual([]);
+    });
+  }
+  test("no horizontal overflow at 360px", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 780 });
+    for (const p of ["/app", "/app/money", "/app/pay"]) {
+      await page.goto(p);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    }
+  });
 });

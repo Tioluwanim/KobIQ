@@ -11,6 +11,7 @@ const navLinks = [
   { href: "#pillars", label: "Protect · Manage · Grow" },
   { href: "#novac-payments", label: "Novac Payments" },
   { href: "#connect-bank", label: "Connect Bank" },
+  { href: "#faq", label: "FAQ" },
 ];
 
 export function LandingNavbar() {

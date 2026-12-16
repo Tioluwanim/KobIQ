@@ -12,6 +12,19 @@
   --mint: #e1f7f2;
   --green: #087568;
   --shadow: 0 16px 44px #222c6412;
+  /* Semantic tokens (Phase 2). Brand: navy ink, violet, teal node. */
+  --node: #1db4a3;            /* the teal node in the logo; decorative / large shapes only */
+  --elevated: #ffffff;
+  --divider: #eceef6;
+  --ok: #087568;  --ok-soft: #e1f7f2;
+  --warn: #8a5a00; --warn-soft: #fff4d6;
+  --danger: #b42318; --danger-soft: #fdecea;
+  --info: #3b47ae; --info-soft: #edf0ff;
+  --radius-control: 12px;
+  --radius-card: 18px;
+  --radius-sheet: 24px;
+  --shadow-sm: 0 1px 2px #10172a0d, 0 2px 8px #10172a0a;
+  --nav-h: 64px;
 }
 
 .dark-theme {
@@ -25,6 +38,13 @@
   --mint: #153e3d;
   --green: #83e2d1;
   --shadow: 0 16px 44px #0004;
+  --node: #3fd4c2;
+  --elevated: #1f2a45;
+  --divider: #2a3550;
+  --ok: #83e2d1;  --ok-soft: #153e3d;
+  --warn: #f5c869; --warn-soft: #3a2f14;
+  --danger: #ff9b8f; --danger-soft: #3d1c1a;
+  --info: #aeb6ff; --info-soft: #29335e;
   color-scheme: dark;
 }
 
@@ -35,6 +55,16 @@
   --color-mint: #e1f7f2;
   --color-mist: #f6f7fb;
   --color-ink: #515a70;
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-node: var(--node);
+  --breakpoint-xs: 22.5rem;
   --font-sans: "DM Sans Variable", "DM Sans", ui-sans-serif, system-ui, sans-serif;
   --font-heading: "Manrope Variable", "Manrope", ui-sans-serif, system-ui, sans-serif;
 }
@@ -167,4 +197,24 @@ h4,
   *::after {
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ---- Phase 2 additions ---- */
+.skip-link { position: fixed; left: 0.75rem; top: -4rem; z-index: 100; padding: 0.6rem 1rem; border-radius: 10px; background: var(--ink); color: var(--paper); font-weight: 700; }
+.skip-link:focus { top: 0.75rem; }
+.pb-nav { padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 1rem); }
+.safe-b { padding-bottom: env(safe-area-inset-bottom); }
+.safe-t { padding-top: env(safe-area-inset-top); }
+.num { font-family: var(--font-heading); font-variant-numeric: tabular-nums lining-nums; letter-spacing: -0.01em; }
+dialog.sheet::backdrop { background: #10172a80; }
+dialog.sheet { border: 0; padding: 0; background: transparent; max-width: none; max-height: none; }
+@keyframes sheetUp { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes shimmer { 100% { transform: translateX(100%); } }
+.sheet[open] .sheet-panel { animation: sheetUp 0.22s ease-out; }
+.sheet[open]::backdrop { animation: fadeIn 0.2s ease-out; }
+.skeleton { position: relative; overflow: hidden; background: var(--divider); border-radius: 10px; }
+.skeleton::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--paper) 70%, transparent), transparent); animation: shimmer 1.4s infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .skeleton::after, .sheet[open] .sheet-panel, .sheet[open]::backdrop { animation: none !important; }
 }

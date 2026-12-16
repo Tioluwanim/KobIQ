@@ -4,6 +4,7 @@ import { IntroducingKobiq } from "@/components/landing/introducing-kobiq";
 import { PillarsShowcase } from "@/components/landing/pillars-showcase";
 import { NovacPaymentsScene } from "@/components/landing/novac-payments-scene";
 import { ConnectBankScene } from "@/components/landing/connect-bank-scene";
+import { FaqTrust } from "@/components/landing/faq-trust";
 import { ClosingExperience } from "@/components/landing/closing-experience";
 
 export default function Home() {
@@ -16,6 +17,7 @@ export default function Home() {
         <PillarsShowcase />
         <NovacPaymentsScene />
         <ConnectBankScene />
+        <FaqTrust />
         <ClosingExperience />
       </main>
     </div>

@@ -1,12 +1,11 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import logo from "../../../public/brand/logo.png";
+import { BrandLogo } from "@/components/brand-logo";
 import {
   recoverRedirect,
   registerWithEmail,
@@ -191,14 +190,7 @@ export default function Register() {
   return (
     <main className="min-h-screen bg-mist px-5 py-10 sm:py-14">
       <section className="mx-auto max-w-xl rounded-3xl border border-[#e2e5ef] bg-white p-6 shadow-sm sm:p-8">
-        <Link href="/" aria-label="KobIQ home">
-          <Image
-            src={logo}
-            alt="KobIQ home"
-            className="h-9 w-auto"
-            priority
-          />
-        </Link>
+        <BrandLogo size="lg" priority />
 
         <p className="mt-7 text-xs font-bold uppercase tracking-[0.18em] text-[#4955c2]">
           Get started

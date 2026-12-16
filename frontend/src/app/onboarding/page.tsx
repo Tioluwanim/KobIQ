@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
+import { BrandLogo } from "@/components/brand-logo";
 import { api } from "@/lib/api";
 
 const STUDY_LEVELS = ["100 Level", "200 Level", "300 Level", "400 Level", "500 Level", "600 Level", "Postgraduate", "Other / prefer not to say"];
@@ -51,14 +52,15 @@ export default function Onboarding() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-mist px-5 py-12">
       <section className="w-full max-w-lg rounded-3xl border border-[#e2e5ef] bg-white p-6 shadow-sm sm:p-8">
-        <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#4955c2]">A little about you</p>
+        <BrandLogo />
+        <p className="mt-6 text-xs font-bold uppercase tracking-[0.18em] text-[#4955c2]">A little about you</p>
         <h1 className="mt-2 text-3xl font-extrabold text-[#10172a]">Set up your student profile</h1>
         <p className="mt-2 text-sm leading-relaxed text-[#515a70]">These details are optional. They help organise your experience and are not treated as verified information.</p>
 
         <form onSubmit={save} className="mt-7 space-y-4">
           <label htmlFor="institution" className="block text-sm font-semibold text-[#10172a]">
             Institution
-            <input id="institution" name="institution" value={profile.institution} onChange={(event) => setProfile({ ...profile, institution: event.target.value })} placeholder="e.g. Obafemi Awolowo University" className="field mt-1" />
+            <input id="institution" name="institution" maxLength={100} value={profile.institution} onChange={(event) => setProfile({ ...profile, institution: event.target.value })} placeholder="e.g. Obafemi Awolowo University" className="field mt-1" />
           </label>
           <label htmlFor="study-level" className="block text-sm font-semibold text-[#10172a]">
             Current study level
@@ -70,7 +72,7 @@ export default function Onboarding() {
           </label>
           <label htmlFor="financial-aim" className="block text-sm font-semibold text-[#10172a]">
             What are you working towards?
-            <input id="financial-aim" name="financial_aim" value={profile.financial_aim} onChange={(event) => setProfile({ ...profile, financial_aim: event.target.value })} placeholder="e.g. Save for a laptop or rent" className="field mt-1" />
+            <input id="financial-aim" name="financial_aim" maxLength={100} value={profile.financial_aim} onChange={(event) => setProfile({ ...profile, financial_aim: event.target.value })} placeholder="e.g. Save for a laptop or rent" className="field mt-1" />
           </label>
           {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
           {success && <p role="status" className="rounded-xl bg-mint p-3 text-sm text-[#087568]">{success}</p>}

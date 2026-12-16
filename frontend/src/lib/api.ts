@@ -14,6 +14,15 @@ function refreshToken() {
   return typeof window === "undefined" ? null : sessionStorage.getItem("kobiq_refresh");
 }
 
+export function hasSession() {
+  return typeof window !== "undefined" && !!sessionStorage.getItem("kobiq_access");
+}
+
+/** HTTP status carried on errors thrown by api(); 0 means the request never reached the server. */
+export function errorStatus(e: unknown): number | undefined {
+  return (e as { status?: number } | null)?.status;
+}
+
 export function clearSession() {
   if (typeof window !== "undefined") {
     sessionStorage.removeItem("kobiq_access");
@@ -33,7 +42,7 @@ async function request<T>(path: string, options: ApiOptions = {}): Promise<T> {
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
     signal: AbortSignal.timeout(10000),
   }).catch(() => {
-    throw new Error("Can't reach KobIQ. Check that the backend is running.");
+    throw Object.assign(new Error("Can't reach KobIQ. Check your connection and try again."), { status: 0 });
   });
 
   if (res.status === 401 && token && refreshToken()) {
@@ -62,7 +71,7 @@ async function request<T>(path: string, options: ApiOptions = {}): Promise<T> {
         : Array.isArray(detail)
           ? detail.map((item: { msg?: string }) => item.msg).filter(Boolean).join(". ")
           : data?.error?.message;
-    throw new Error(message || "Check your details and try again.");
+    throw Object.assign(new Error(message || "Check your details and try again."), { status: res.status });
   }
   return data as T;
 }

@@ -1,108 +1,61 @@
 "use client";
-
 import Link from "next/link";
-import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { Amount, Button, Card, ErrorState, Skeleton, StatusBadge } from "@/components/ui";
 import { api } from "@/lib/api";
+import { dateTimeLabel, paymentStatus } from "@/lib/labels";
+import type { Payment } from "@/lib/types";
 
-type Payment = {
-  id: string;
-  order_type: string;
-  amount: string;
-  currency: string;
-  customer_reference: string;
-  provider_reference: string | null;
-  status: string;
-  description: string;
-};
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-function PaymentCompleteContent() {
+function Content() {
   const params = useSearchParams();
-  const orderId =
-    params.get("order_id") ||
-    params.get("transactionReference") ||
-    params.get("transaction_reference") ||
-    params.get("reference") ||
-    "";
+  const ref = params.get("order_id") || params.get("transactionReference") || params.get("transaction_reference") || params.get("reference") || "";
   const [payment, setPayment] = useState<Payment | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function verify(idOrRef: string) {
-    setBusy(true);
-    setError("");
+  /** Always asks the backend, which checks with the provider. The URL we landed on proves nothing. */
+  const verify = useCallback(async (idOrRef: string) => {
+    setBusy(true); setError("");
     try {
-      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idOrRef);
-      let orderIdToVerify = idOrRef;
-      if (!isUuid) {
-        const byRef = await api<Payment>(`/payments/by-reference/${encodeURIComponent(idOrRef)}`);
-        orderIdToVerify = byRef.id;
-      }
-      const result = await api<Payment>(`/payments/${orderIdToVerify}/verify`, { method: "POST" });
-      setPayment(result);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
+      const id = UUID.test(idOrRef) ? idOrRef : (await api<Payment>(`/payments/by-reference/${encodeURIComponent(idOrRef)}`)).id;
+      setPayment(await api<Payment>(`/payments/${id}/verify`, { method: "POST" }));
+    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }, []);
 
-  useEffect(() => {
-    if (orderId) void verify(orderId);
-  }, [orderId]);
+  useEffect(() => { if (ref) void verify(ref); }, [ref, verify]);
+  const st = payment ? paymentStatus(payment.status) : null;
 
   return (
-    <main className="mx-auto max-w-xl px-5 py-12">
-      <Link href="/app" className="text-sm font-semibold text-[#4955c2] underline">
-        Back to KobIQ
-      </Link>
-      <h1 className="mt-4 text-3xl font-extrabold text-[#10172a]">Payment status</h1>
-      <p className="mt-2 text-sm text-[#515a70]">
-        KobIQ confirms payments server-side with Novac. A redirect alone does not mean a service was delivered.
-      </p>
-
-      {!orderId ? (
-        <p className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          Missing payment reference. Open this page from a KobIQ checkout flow. If Novac redirected you here, copy the order reference from your KobIQ activity and contact support.
-        </p>
-      ) : null}
-
-      {error ? <p role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p> : null}
-
-      {payment ? (
-        <div className="mt-6 rounded-2xl border border-[#e2e5ef] bg-white p-5">
-          <p className="text-xs font-bold uppercase tracking-wider text-[#515a70]">Order</p>
-          <p className="mt-1 font-extrabold text-[#10172a]">{payment.description}</p>
-          <dl className="mt-4 space-y-2 text-sm">
-            <div className="flex justify-between gap-4"><dt className="text-[#515a70]">Status</dt><dd className="font-bold">{payment.status}</dd></div>
-            <div className="flex justify-between gap-4"><dt className="text-[#515a70]">Amount</dt><dd className="font-bold">{payment.currency} {payment.amount}</dd></div>
-            <div className="flex justify-between gap-4"><dt className="text-[#515a70]">Reference</dt><dd className="font-mono text-xs">{payment.customer_reference}</dd></div>
+    <div className="grid gap-5">
+      <Link href="/app/pay" className="text-sm font-bold text-[var(--brand)]">← Pay</Link>
+      <header>
+        <h1 className="text-2xl font-extrabold text-[var(--ink)] sm:text-3xl">Payment status</h1>
+        <p className="mt-1 text-sm text-[var(--muted)]">KobIQ confirms the result with the payment provider. Returning from checkout isn&apos;t proof of payment.</p>
+      </header>
+      {!ref ? <ErrorState title="No payment to check" message="Open this page from a payment in your list." /> : null}
+      {error ? <ErrorState title="Couldn't check this payment" message={error} onRetry={() => void verify(ref)} /> : null}
+      {busy && !payment ? <Skeleton className="h-40" /> : null}
+      {payment && st ? (
+        <Card aria-live="polite">
+          <div className="flex items-start justify-between gap-3"><p className="font-extrabold text-[var(--ink)]">{payment.description}</p><StatusBadge tone={st.tone}>{st.label}</StatusBadge></div>
+          <p className="mt-2 text-sm text-[var(--muted)]">{st.detail}</p>
+          <dl className="mt-4 grid gap-2 text-sm">
+            <div className="flex justify-between gap-4"><dt className="text-[var(--muted)]">Amount</dt><dd><Amount value={payment.amount} size="sm" /></dd></div>
+            <div className="flex justify-between gap-4"><dt className="text-[var(--muted)]">Your reference</dt><dd className="font-mono text-xs">{payment.customer_reference}</dd></div>
+            {payment.provider_reference ? <div className="flex justify-between gap-4"><dt className="text-[var(--muted)]">Provider reference</dt><dd className="font-mono text-xs">{payment.provider_reference}</dd></div> : null}
+            <div className="flex justify-between gap-4"><dt className="text-[var(--muted)]">Last updated</dt><dd>{dateTimeLabel(payment.updated_at)}</dd></div>
           </dl>
-          <button disabled={busy} onClick={() => void verify(payment.id)} className="btn btn-alt mt-5">
-            {busy ? "Checking..." : "Refresh status"}
-          </button>
-        </div>
-      ) : orderId ? (
-        <div className="mt-6 rounded-2xl border border-[#e2e5ef] bg-white p-5 text-sm text-[#515a70]">
-          {busy ? "Checking payment status..." : "No payment details loaded yet."}
-        </div>
+          <p className="mt-4 text-xs text-[var(--muted)]">KobIQ records the payment outcome. It doesn&apos;t track whether a separate service was delivered.</p>
+          <Button variant="alt" className="mt-4" loading={busy} onClick={() => void verify(payment.id)}>Check again</Button>
+        </Card>
       ) : null}
-    </main>
-  );
-}
-
-function PaymentCompleteFallback() {
-  return (
-    <main className="mx-auto max-w-xl px-5 py-12">
-      <p className="text-sm text-[#515a70]">Loading payment status...</p>
-    </main>
+    </div>
   );
 }
 
 export default function PaymentComplete() {
-  return (
-    <Suspense fallback={<PaymentCompleteFallback />}>
-      <PaymentCompleteContent />
-    </Suspense>
-  );
+  return <Suspense fallback={<Skeleton className="h-40" />}><Content /></Suspense>;
 }

@@ -101,6 +101,9 @@ export function ClosingExperience() {
             <Link href="/terms" className="hover:text-[#10172a]">
               Terms
             </Link>
+            <Link href="/cookies" className="hover:text-[#10172a]">
+              Cookies
+            </Link>
             <Link href="/privacy" className="hover:text-[#10172a]">
               Privacy
             </Link>
