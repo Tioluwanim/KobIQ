@@ -21,7 +21,7 @@ export function paymentStatus(status: string): { label: string; tone: Tone; deta
     case "CREATED": return { label: "Created", tone: "neutral", detail: "Order created. No payment has been made yet." };
     case "PENDING": return { label: "Pending", tone: "warn", detail: "Waiting for the payment provider to confirm." };
     case "SUCCEEDED": return { label: "Payment confirmed", tone: "ok", detail: "The provider confirmed the payment to KobIQ's server." };
-    case "FAILED": return { label: "Failed", tone: "danger", detail: "The payment did not go through. You were not charged for a failed payment." };
+    case "FAILED": return { label: "Failed", tone: "danger", detail: "The payment did not go through. If you see a debit, keep your reference and contact support before retrying." };
     case "UNKNOWN": return { label: "Needs attention", tone: "warn", detail: "KobIQ could not confirm the outcome. Check again shortly, and keep your reference if you contact support." };
     case "REVERSED": return { label: "Reversed", tone: "info", detail: "This payment was reversed." };
     case "REFUND_PENDING": return { label: "Refund pending", tone: "warn", detail: "A refund has started and has not completed." };

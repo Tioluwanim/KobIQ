@@ -1,7 +1,7 @@
 "use client";
 import { ExternalLink } from "lucide-react";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Amount, Button, Card, EmptyState, ErrorState, Input, SectionHeading, Skeleton, StatusBadge } from "@/components/ui";
 import { api } from "@/lib/api";
 import { dateTimeLabel, paymentStatus } from "@/lib/labels";
@@ -11,12 +11,13 @@ import type { Checkout, Payment } from "@/lib/types";
 
 /** Checkout links must be https. The user sees the destination host and follows it themselves. */
 function safeCheckout(url: string) {
-  try { const u = new URL(url); return u.protocol === "https:" ? u : null; } catch { return null; }
+  try { const u = new URL(url); return u.protocol === "https:" && !u.username && !u.password ? u : null; } catch { return null; }
 }
 
 export default function PayPage() {
   const { run, busy } = useRun();
   const refresh = useRefreshAll();
+  const attempt = useRef<{ payload: string; key: string } | null>(null);
   const payments = usePayments();
   const [checkout, setCheckout] = useState<{ order: Payment; url: URL } | null>(null);
 
@@ -24,10 +25,18 @@ export default function PayPage() {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     await run(async () => {
-      const order = await api<Payment>("/payments", { method: "POST", body: { amount: f.get("amount"), description: f.get("description"), order_type: "general" }, headers: { "Idempotency-Key": crypto.randomUUID() } });
+      const body = { amount: f.get("amount"), description: f.get("description"), order_type: "general" };
+      const payload = JSON.stringify(body);
+      if (attempt.current?.payload !== payload) attempt.current = { payload, key: crypto.randomUUID() };
+      const order = await api<Payment>("/payments", {
+        method: "POST", body, headers: { "Idempotency-Key": attempt.current.key },
+      });
+      void refresh("payments");
+      if (order.status !== "CREATED") throw new Error("This order already exists. Check its status in Your payments before continuing.");
       const co = await api<Checkout>(`/payments/${order.id}/initiate`, { method: "POST" });
       const url = safeCheckout(co.redirect_url);
-      if (!url) throw new Error("The payment provider returned an unusable checkout link. Nothing was charged. Try again.");
+      if (!url || co.order_id !== order.id || co.status !== "PENDING") throw new Error("The payment provider returned an unusable checkout link. Check your payment history before trying again.");
+      attempt.current = null;
       setCheckout({ order, url });
       void refresh("payments");
     });
@@ -44,10 +53,11 @@ export default function PayPage() {
         <Card aria-live="polite">
           <h2 className="font-extrabold text-[var(--ink)]">Ready to pay</h2>
           <p className="mt-1 text-sm text-[var(--muted)]">{checkout.order.description} · <Amount value={checkout.order.amount} size="sm" /></p>
+          <p className="mt-2 break-all text-xs">Reference: {checkout.order.customer_reference}</p>
           <p className="mt-3 text-sm text-[var(--muted)]">You&apos;ll continue to <span className="font-bold text-[var(--ink)]">{checkout.url.host}</span> to complete payment. When you come back, KobIQ checks the result with the provider. Coming back doesn&apos;t prove you paid.</p>
           <div className="mt-4 flex flex-wrap gap-2">
             <a href={checkout.url.toString()} rel="noopener noreferrer" className="btn btn-main">Continue to checkout <ExternalLink className="size-4" aria-hidden /></a>
-            <Button variant="alt" onClick={() => setCheckout(null)}>Cancel</Button>
+            <Button variant="alt" onClick={() => setCheckout(null)}>Back to payments</Button>
           </div>
         </Card>
       ) : (

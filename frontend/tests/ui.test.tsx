@@ -152,3 +152,47 @@ test("savings: create sends only fields the backend accepts", async () => {
   const post = calls.find((c) => c.method === "POST")!;
   expect(Object.keys(post.body!).sort()).toEqual(["cadence", "name", "planned_amount", "target_amount", "target_date"]);
 });
+
+import PaymentComplete from '../src/app/app/payments/complete/page';
+import BanksPage from '../src/app/app/banks/page';
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams('reference=abc&status=SUCCEEDED'),
+}));
+
+const order = { id: 'order', amount: '1500', description: 'Fees', customer_reference: 'internal', updated_at: '2026-01-01' };
+test('redirect status never overrides the server verification result', async () => {
+  const fetcher = vi.fn(async (url: string) => Response.json({
+    ...order, provider_reference: 'abc', status: url.endsWith('/verify') ? 'FAILED' : 'PENDING',
+  }));
+  vi.stubGlobal('fetch', fetcher);
+  render(wrap(<PaymentComplete />));
+  await screen.findByText('Failed');
+  expect(screen.queryByText('Payment confirmed')).toBeNull();
+  expect(fetcher).toHaveBeenCalledWith(expect.stringContaining('/payments/order/verify'), expect.objectContaining({method: 'POST'}));
+});
+
+test('orders without checkout references display without calling verification', async () => {
+  const fetcher = vi.fn(async () => Response.json({...order, status: 'CREATED', provider_reference: null}));
+  vi.stubGlobal('fetch', fetcher);
+  render(wrap(<PaymentComplete />));
+  await screen.findByText('Created');
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+test('Mono close after callback cannot mask a failed completion', async () => {
+  vi.stubGlobal('MonoConnect', class {
+    constructor(private options: {onSuccess: (r: {code: string}) => void; onClose: () => void}) {}
+    setup() {}
+    open() { this.options.onSuccess({code: 'test'}); this.options.onClose(); }
+  });
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.endsWith('/start')) return Response.json({connection_id: 'test', widget_enabled: true, public_key: 'test'});
+    if (url.endsWith('/complete')) return Response.json({detail: 'Provider unavailable'}, {status: 503});
+    return Response.json([]);
+  });
+  render(wrap(<BanksPage />));
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByRole('button', {name: 'Connect a bank'}));
+  await screen.findByText(/Connection not confirmed/);
+  expect(screen.queryByText(/Bank connected\./)).toBeNull();
+});
